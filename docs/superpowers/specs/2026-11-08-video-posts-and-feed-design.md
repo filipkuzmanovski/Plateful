@@ -143,7 +143,8 @@ writes.
   otherwise 400, code `invalid_post`.
 - The video paths and duration go through the same check as recipe videos
   (`RecipeVideoPaths.validate`): your own folder, a valid file name and 1 to
-  60 seconds. Otherwise 400, code `invalid_video`.
+  60 seconds. Otherwise the existing 400 from `InvalidVideoException`, with
+  the message under `errors.video`.
 - `recipeId`, if given, must be a live recipe (`status = 'approved' AND
   hidden_at IS NULL`). Otherwise 400, code `invalid_recipe`.
 - At most 5 posts per person per rolling 24 hours, counted from `posts`. The
