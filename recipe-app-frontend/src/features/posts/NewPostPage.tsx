@@ -18,6 +18,10 @@ const BLOCKED_MESSAGES: Record<CanPostReason, string> = {
 
 const isBlockCode = (code: string | undefined): code is CanPostReason => code === 'storage_full' || code === 'post_limit';
 
+/** True when the server rejected the post because of the daily limit, full storage or the video itself. */
+const refusedVideo = (e: unknown) =>
+  e instanceof ApiError && (e.status === 429 || e.status === 507 || (e.status === 400 && !!e.errors?.video));
+
 export default function NewPostPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -43,9 +47,12 @@ export default function NewPostPage() {
       navigate(`/posts/${post.id}`);
     },
     onError: (e, variables) => {
-      // The files were uploaded for this post only: best-effort cleanup, then the person starts again.
-      void deleteVideoFiles([variables.video.path, variables.video.posterPath]);
-      setVideo(null);
+      // Delete the uploaded files only when the server definitively refused them (limits or the video itself).
+      // Otherwise keep them: the person can fix a field and post again, and a broken live post is worse than an orphan.
+      if (refusedVideo(e)) {
+        void deleteVideoFiles([variables.video.path, variables.video.posterPath]);
+        setVideo(null);
+      }
       if (e instanceof ApiError && isBlockCode(e.code)) {
         setError(BLOCKED_MESSAGES[e.code]);
         void queryClient.invalidateQueries({ queryKey: ['canPost'] });

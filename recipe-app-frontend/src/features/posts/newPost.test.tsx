@@ -204,20 +204,46 @@ test('pickRecipe_sendsRecipeId', async () => {
   });
 });
 
-test('createFails_deletesUploadedFiles', async () => {
-  server.use(
-    http.post(`${BASE}/api/posts`, () =>
-      HttpResponse.json({ status: 400, detail: 'Caption is too long.', code: 'invalid_post' }, { status: 400 }),
-    ),
-  );
+async function failCreate(status: number, body: Record<string, unknown>) {
+  server.use(http.post(`${BASE}/api/posts`, () => HttpResponse.json({ status, ...body }, { status })));
   renderPages('/posts/new');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Add video' })).toBeEnabled());
   await pickAndWait();
   await userEvent.click(postButton());
-  expect(await screen.findByRole('alert')).toHaveTextContent('Caption is too long.');
+  await screen.findByRole('alert');
+}
+
+test.each([
+  ['post_limit', 429, { detail: 'Too many', code: 'post_limit' }],
+  ['storage_full', 507, { detail: 'Full', code: 'storage_full' }],
+  ['invalid video', 400, { detail: 'Bad video', errors: { video: 'Not playable' } }],
+])('createRefusedFor_%s_deletesUploadedFiles', async (_n, status, body) => {
+  await failCreate(status, body);
   expect(deleteMock).toHaveBeenCalledWith(['u-1/clip.mp4', 'u-1/clip.jpg']);
   expect(screen.queryByRole('img', { name: 'Video poster' })).not.toBeInTheDocument();
   expect(postButton()).toBeDisabled();
+});
+
+test.each([
+  ['invalid_post', 400, { detail: 'Caption is too long.', code: 'invalid_post' }],
+  ['invalid_recipe', 400, { detail: 'Recipe not found.', code: 'invalid_recipe' }],
+  ['server error', 500, { detail: 'Boom' }],
+])('createFailsWith_%s_keepsUploadedFiles', async (_n, status, body) => {
+  await failCreate(status, body);
+  expect(deleteMock).not.toHaveBeenCalled();
+  expect(screen.getByRole('img', { name: 'Video poster' })).toBeInTheDocument();
+  expect(postButton()).toBeEnabled();
+});
+
+test('createNetworkError_keepsUploadedFiles', async () => {
+  server.use(http.post(`${BASE}/api/posts`, () => HttpResponse.error()));
+  renderPages('/posts/new');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Add video' })).toBeEnabled());
+  await pickAndWait();
+  await userEvent.click(postButton());
+  await screen.findByRole('alert');
+  expect(deleteMock).not.toHaveBeenCalled();
+  expect(screen.getByRole('img', { name: 'Video poster' })).toBeInTheDocument();
 });
 
 test('createFailsWithPostLimit_showsDailyMessage', async () => {

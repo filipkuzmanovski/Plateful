@@ -33,6 +33,7 @@ export default function EditPostPage() {
       queryClient.setQueryData(['post', saved.id], saved);
       void queryClient.invalidateQueries({ queryKey: ['feed'] });
       void queryClient.invalidateQueries({ queryKey: ['userPosts'] });
+      void queryClient.invalidateQueries({ queryKey: ['savedPosts'] });
       navigate(`/posts/${saved.id}`);
     },
     onError: (e) => setError(e instanceof ApiError ? e.detail : 'Something went wrong'),
