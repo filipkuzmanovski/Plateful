@@ -5891,3 +5891,135 @@ Your manual steps
      database password set, or ask me to. Nothing should skip.
   3. Report one recipe from 3 accounts and check it hides. Then dismiss it
      from Reports and check it comes back.
+
+
+
+################################################################################
+################################################################################
+ PART 26 — VIDEO POSTS AND FEED
+ Branch: claude/practical-rosalind-50d001
+################################################################################
+################################################################################
+
+Why this exists
+---------------
+You want Plateful to feel like "TikTok for food". People now post short food
+videos that go live at once, and everyone can swipe through them in a
+full-screen feed. This is sub-project 2 of 3 of the social plan. Follows and
+a Following feed come next.
+Spec: docs/superpowers/specs/2026-11-08-video-posts-and-feed-design.md
+Plan: docs/superpowers/plans/2026-11-08-video-posts-and-feed.md
+
+The decisions you made
+----------------------
+  - A post is its own thing, not part of a recipe: one video (up to 60
+    seconds and 50 MB) and a caption. No photo posts.
+  - Posts go live at once. They can be reported, hide at 3 reports and show
+    up in the admin Reports queue with Remove and Dismiss.
+  - The feed shows video posts only, not recipe videos.
+  - Feed order: posts you have not watched first, newest first, then the
+    ones you have watched.
+  - Posts have their own likes, saves and comments. Comments work exactly
+    like recipe comments: edit, like or dislike, report, hide at 3.
+  - A post can link to one live recipe. "View recipe" shows while it is live.
+  - To stay on the free Supabase plan (1 GB storage, 5 GB egress a month):
+    the browser shrinks each clip, the backend stops new posts near 900 MB,
+    and the feed only loads the video on screen.
+
+How it works
+------------
+  1. Post (header, next to New recipe) opens /posts/new. You pick a clip,
+     it shrinks to 720p in your browser ("Preparing video... 40%"), then it
+     uploads to the recipe-videos bucket. Add a caption and, if you like, a
+     recipe. Press Post and you land on it in the feed.
+  2. If your browser cannot shrink, clips up to 20 MB upload as they are and
+     bigger ones are refused with a message.
+  3. Before you upload, the page asks the backend whether you can post. It
+     says no when storage is above 900 MB or you have posted 5 times today.
+  4. Feed (header) opens /feed. One video per screen, swipe or use the arrow
+     keys. The video on screen plays muted and loops; tap to pause, the
+     speaker button turns sound on for the visit. Like, comment, save, share
+     and a More menu (Report, or Edit and Delete on your own) sit on the
+     right. Comments slide up from the bottom on a phone.
+  5. Only the video on screen downloads. The next one loads just its first
+     details, the rest show a still image, and videos that scroll away are
+     released.
+  6. A post counts as watched after 2 seconds on screen, signed in. The
+     server fixes the feed's start time on the first page so nothing jumps
+     or repeats while you scroll.
+  7. Your profile has a Posts tab, public profiles a Posts section, and the
+     Saved tab has Recipes and Posts.
+  8. Deleting or removing a post also deletes its files from storage, if the
+     backend has the SUPABASE_SERVICE_ROLE_KEY setting (see manual steps).
+
+Decisions I took along the way
+------------------------------
+  - Post comments live in the same table as recipe comments, with a new
+    post_id column, so editing, reactions, reports and hiding are shared.
+  - The feed's start time comes from the server, not your browser, because a
+    browser clock running fast would make watched videos come back.
+  - Removing someone's comment on a post with no caption emails "Your
+    comment on a post was removed", not "your post", since it is often not
+    their post.
+  - Editing a post whose linked recipe is hidden keeps the link, so it comes
+    back when the recipe does.
+  - A failed post keeps the uploaded video unless the server clearly refused
+    it, so a lost connection never leaves a live post without its video.
+  - New colour tokens stage and on-stage give the feed its dark backdrop in
+    both themes.
+  - The browser check and this log were done by me, not a helper.
+
+Checks done
+-----------
+  - Backend 1270 tests and frontend 924 tests pass. Build is clean, and lint
+    shows only warnings that were already there.
+  - Each of the 9 tasks was reviewed, then the whole branch. Bugs found and
+    fixed on the way:
+      - the post duration column would have stopped the backend starting;
+      - a fast browser clock would have made watched videos repeat;
+      - removal emails told commenters "your post";
+      - off-screen videos kept downloading;
+      - in development no feed video loaded at all (found in the browser);
+      - commenting in the feed reshuffled the whole feed;
+      - a failed post could delete the files of a post that did exist;
+      - a clip whose sound could not be shrunk would have posted silently.
+  - Browser check with made-up data (no backend, signed out): the feed
+    plays the video on screen, loads the next, releases the old one, opens
+    /posts/:id at that post, shows "This post is no longer available." for a
+    missing one, and turns sound on. Phone and desktop width, light and
+    dark. A real 1080x1920 clip shrank to 720x1280 H.264 in under 2 seconds.
+
+Not checked yet
+---------------
+  - V16 has never run on real Postgres, so none of the new SQL has run. It
+    runs at the next backend restart after merging. Until then
+    PostRepositoryDbTest skips.
+  - Signed-in use in a real browser: posting, liking, saving, commenting,
+    reporting, the profile grid, saved posts and the admin queue have only
+    automated tests.
+  - Whether the backend's database user can read storage.objects. If not,
+    posting fails with an error; if the rows are hidden from it, the
+    storage limit never trips.
+  - Deleting files from storage after a post is deleted.
+  - Shrinking a clip with sound.
+
+Deferred
+--------
+  - The feed's start time uses the app server's clock and views use the
+    database's clock. The 2-second view delay hides small differences.
+  - Uploads show "Uploading video..." without a percentage.
+  - A clip uploaded without shrinking keeps its original metadata, as recipe
+    videos already do.
+  - Files of posts deleted together with an account stay in storage.
+  - Some small test and tidy-up notes from the reviews.
+
+Your manual steps
+-----------------
+  1. Add SUPABASE_SERVICE_ROLE_KEY (Supabase, Project Settings, API, the
+     service_role key) to the backend's environment, next to
+     SUPABASE_DB_PASSWORD. Never put it in the frontend.
+  2. Merge, then restart the backend so V16 runs.
+  3. Run PostRepositoryDbTest and ContentReportRepositoryDbTest with the
+     database password set, or ask me to. Nothing should skip.
+  4. Post a short clip with sound, check it plays in the feed, delete it,
+     and check both files are gone from the recipe-videos bucket.
