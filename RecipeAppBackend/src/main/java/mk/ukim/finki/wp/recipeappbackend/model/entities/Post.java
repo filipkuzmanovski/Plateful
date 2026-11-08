@@ -15,7 +15,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -51,6 +53,9 @@ public class Post {
     @Column(name = "video_poster_path", nullable = false, columnDefinition = "text")
     private String videoPosterPath;
 
+    // The column is SMALLINT (1-60). Without the JDBC type hint, ddl-auto=validate expects INTEGER for
+    // an Integer field and fails at startup (see V2__widen_smallint_columns.sql).
+    @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(name = "video_duration_seconds", nullable = false)
     private Integer videoDurationSeconds;
 
