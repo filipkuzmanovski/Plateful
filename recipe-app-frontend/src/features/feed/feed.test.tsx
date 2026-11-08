@@ -401,6 +401,24 @@ test('commentsOpenAsSheet_andUsePostEndpoints', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
+test('postingAComment_doesNotRefetchFeed_andBumpsCount', async () => {
+  const requests = stubFeed([post(1, { commentCount: 1 })]);
+  server.use(
+    http.get(`${BASE}/api/posts/p-1/comments`, () => HttpResponse.json(pageOf([commentFixture({ id: 'c-9', body: 'Looks great' })]))),
+    http.get(`${BASE}/api/posts/p-1/comments/reactions/me`, () => HttpResponse.json({})),
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+    http.post(`${BASE}/api/posts/p-1/comments`, () => HttpResponse.json(commentFixture({ id: 'c-10', body: 'Thanks' }))),
+  );
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await user.click(await screen.findByRole('button', { name: 'Comments' }));
+  const sheet = await screen.findByRole('dialog', { name: /comments/i });
+  await user.type(await within(sheet).findByLabelText('Add a comment'), 'Thanks');
+  await user.click(within(sheet).getByRole('button', { name: 'Post' }));
+  expect(await within(sheet).findByText('(2)')).toBeInTheDocument();
+  expect(requests).toHaveLength(1);
+});
+
 test('viewRecipe_onlyWhenRecipeIdPresent', async () => {
   stubFeed([post(1, { recipeId: 'r-1', recipeTitle: 'Pasta' }), post(2, { recipeId: null, recipeTitle: null })]);
   renderApp('/feed');

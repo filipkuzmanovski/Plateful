@@ -14,6 +14,7 @@ import { Pagination } from '@/components/Pagination';
 import { ReasonDialog } from '@/features/admin/ReasonDialog';
 import { ReportButton } from '@/features/reports/ReportButton';
 import type { MyReports } from '@/api/reports';
+import { patchPost } from '@/features/feed/useFeed';
 import type { CommentDisplay, ContentTarget } from '@/lib/types';
 
 const showError = (e: unknown) =>
@@ -152,16 +153,20 @@ export function CommentsSection({
     enabled: status === 'ready',
   });
 
-  const invalidate = () => {
+  // `countChange` is how many comments the action added (negative: removed).
+  const invalidate = (countChange = 0) => {
     void queryClient.invalidateQueries({ queryKey: ['comments', target.kind, target.id] });
-    // The count lives on the recipe, or on the post in the feed.
-    void queryClient.invalidateQueries({ queryKey: isRecipe ? ['recipe', target.id] : ['feed'] });
-    if (!isRecipe) void queryClient.invalidateQueries({ queryKey: ['post', target.id] });
+    if (isRecipe) {
+      void queryClient.invalidateQueries({ queryKey: ['recipe', target.id] });
+    } else if (countChange !== 0) {
+      // Never refetch the feed: that would start a new feed session and reorder it under the viewer.
+      patchPost(queryClient, target.id, (p) => ({ ...p, commentCount: Math.max(0, p.commentCount + countChange) }));
+    }
   };
 
   const post = useMutation({
     mutationFn: () => (isRecipe ? addComment(target.id, draft) : addPostComment(target.id, draft)),
-    onSuccess: () => { setDraft(''); setPage(0); invalidate(); },
+    onSuccess: () => { setDraft(''); setPage(0); invalidate(1); },
     onError: showError,
   });
   const saveEdit = useMutation({
@@ -174,7 +179,7 @@ export function CommentsSection({
     onSuccess: () => {
       setDeletingId(null);
       if (query.data?.content.length === 1 && page > 0) setPage(page - 1);
-      invalidate();
+      invalidate(-1);
     },
     onError: showError,
   });
@@ -186,7 +191,7 @@ export function CommentsSection({
       setRemovingId(null);
       toast.success('Comment removed');
       if (query.data?.content.length === 1 && page > 0) setPage(page - 1);
-      invalidate();
+      invalidate(-1);
     },
     onError: (e) => {
       if (e instanceof ApiError && e.status === 404) {
