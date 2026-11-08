@@ -24,20 +24,25 @@ export function pathFromPublicVideoUrl(url: string): string | null {
   return i === -1 ? null : url.slice(i + PUBLIC_MARKER.length);
 }
 
-async function put(path: string, body: Blob, contentType: string): Promise<string> {
-  const { error } = await supabase.storage.from(VIDEO_BUCKET).upload(path, body, { contentType, upsert: false });
+/** Options for an upload. Without `cacheControl` the file keeps storage's default cache lifetime (recipe videos). */
+export interface UploadOptions { cacheControl?: string }
+
+async function put(path: string, body: Blob, contentType: string, options: UploadOptions): Promise<string> {
+  const { error } = await supabase.storage
+    .from(VIDEO_BUCKET)
+    .upload(path, body, { contentType, upsert: false, ...(options.cacheControl ? { cacheControl: options.cacheControl } : {}) });
   if (error) throw new Error(error.message);
   return path;
 }
 
-export async function uploadVideo(userId: string, file: File): Promise<string> {
+export async function uploadVideo(userId: string, file: File, options: UploadOptions = {}): Promise<string> {
   const ext = EXTENSIONS[file.type];
   if (!ext) throw new Error(`Unsupported video type: ${file.type}`);
-  return put(`${userId}/${crypto.randomUUID()}.${ext}`, file, file.type);
+  return put(`${userId}/${crypto.randomUUID()}.${ext}`, file, file.type, options);
 }
 
-export function uploadPoster(userId: string, blob: Blob): Promise<string> {
-  return put(`${userId}/${crypto.randomUUID()}.jpg`, blob, 'image/jpeg');
+export function uploadPoster(userId: string, blob: Blob, options: UploadOptions = {}): Promise<string> {
+  return put(`${userId}/${crypto.randomUUID()}.jpg`, blob, 'image/jpeg', options);
 }
 
 // Best-effort cleanup: a failed delete must never break the user's flow.

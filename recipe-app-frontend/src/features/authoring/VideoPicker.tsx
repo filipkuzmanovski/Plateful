@@ -15,13 +15,13 @@ import { formatClock } from '@/lib/formatClock';
 import { Button } from '@/components/ui';
 import type { RecipeVideoInput } from '@/lib/types';
 
-const TYPE_MESSAGE = 'Videos must be MP4, WebM or MOV, up to 50 MB.';
-const UNPLAYABLE_MESSAGE = "This video can't be played in most browsers. Please export it as MP4 and try again.";
-const TOO_LONG_MESSAGE = `Videos can be up to ${MAX_VIDEO_SECONDS} seconds long.`;
-const UPLOAD_FAILED_MESSAGE = "Couldn't upload the video. Please try again.";
+export const TYPE_MESSAGE = 'Videos must be MP4, WebM or MOV, up to 50 MB.';
+export const UNPLAYABLE_MESSAGE = "This video can't be played in most browsers. Please export it as MP4 and try again.";
+export const TOO_LONG_MESSAGE = `Videos can be up to ${MAX_VIDEO_SECONDS} seconds long.`;
+export const UPLOAD_FAILED_MESSAGE = "Couldn't upload the video. Please try again.";
 
 /** The poster is taken one second in; capturePoster clamps it for clips shorter than two seconds. */
-const POSTER_AT_SECONDS = 1;
+export const POSTER_AT_SECONDS = 1;
 
 // jsdom and very old browsers lack these; a missing preview just means the public URL is used.
 const makePreviewUrl = (file: File) =>

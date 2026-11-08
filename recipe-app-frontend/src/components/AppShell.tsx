@@ -2,7 +2,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ClipboardCheck, LogOut, Plus, UserRound } from 'lucide-react';
+import { ChevronDown, ClipboardCheck, LogOut, Plus, UserRound, Video } from 'lucide-react';
 import { getReportCount } from '@/api/admin';
 import { useAuth } from '@/auth/AuthProvider';
 import { IdleSessionGuard } from '@/auth/IdleSessionGuard';
@@ -123,6 +123,12 @@ export default function AppShell() {
                   New recipe
                 </NavLink>
               )}
+              {status === 'ready' && (
+                <NavLink to="/posts/new" className={(s) => `${wideOnly(s)} gap-1`}>
+                  <Video aria-hidden="true" className="size-4" />
+                  Post
+                </NavLink>
+              )}
               {status === 'ready' && profile?.isAdmin && <ReportsLink />}
               <ThemeMenu />
               {status === 'ready' && profile ? (
@@ -156,6 +162,14 @@ export default function AppShell() {
                       >
                         <Plus aria-hidden="true" className="size-4 text-ink-soft" />
                         New recipe
+                      </Link>
+                      <Link
+                        to="/posts/new"
+                        onClick={() => setMenuOpen(false)}
+                        className={`${menuItem} md:hidden`}
+                      >
+                        <Video aria-hidden="true" className="size-4 text-ink-soft" />
+                        Post
                       </Link>
                       {profile.isAdmin && <ReportsMenuItem onNavigate={() => setMenuOpen(false)} />}
                       <Link to="/me" onClick={() => setMenuOpen(false)} className={menuItem}>
