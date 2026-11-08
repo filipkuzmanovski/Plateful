@@ -89,6 +89,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** A refused post: its own status with code invalid_post, invalid_recipe, post_limit or storage_full. */
+    @ExceptionHandler(PostException.class)
+    ProblemDetail handlePost(PostException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        problem.setProperty("code", ex.getCode());
+        return problem;
+    }
+
+    /** A hidden post the caller may not see or act on: 404 with code "unavailable". */
+    @ExceptionHandler(PostUnavailableException.class)
+    ProblemDetail handlePostUnavailable(PostUnavailableException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
+        problem.setProperty("code", "unavailable");
+        return problem;
+    }
+
     @ExceptionHandler(ForbiddenOperationException.class)
     ProblemDetail handleForbidden(ForbiddenOperationException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
