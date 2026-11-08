@@ -2,6 +2,7 @@ package mk.ukim.finki.wp.recipeappbackend.repository;
 
 import jakarta.persistence.LockModeType;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
+import mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.RecipeCommentCount;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -69,4 +70,14 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
             GROUP BY c.recipe.id
             """)
     List<RecipeCommentCount> findCommentCounts(@Param("recipeIds") Collection<UUID> recipeIds);
+
+    // Comments shown on a page of posts, in one query. Hidden comments do not count; posts with none do not
+    // appear, so treat missing as 0.
+    @Query("""
+            SELECT new mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount(c.post.id, COUNT(c))
+            FROM RecipeComment c
+            WHERE c.post.id IN :postIds AND c.hiddenAt IS NULL
+            GROUP BY c.post.id
+            """)
+    List<PostCount> countLiveByPostIds(@Param("postIds") Collection<UUID> postIds);
 }
