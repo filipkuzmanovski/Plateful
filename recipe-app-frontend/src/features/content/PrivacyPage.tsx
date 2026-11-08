@@ -222,11 +222,14 @@ export default function PrivacyPage() {
                 its poster image are kept in Supabase Storage, like recipe videos.
               </p>
               <p>
-                {SITE.name} records which posts you have watched, only to order your feed. This record is deleted when you delete your account or when the post is deleted.
+                While you are signed in, {SITE.name} records which posts you have watched for a couple of seconds,
+                only to order your feed. This record is deleted when you delete your account or when the post is
+                deleted.
               </p>
               <p>
-                Your video is re-encoded in your browser before it is uploaded, to make the file smaller. This happens
-                on your device and the original file is not sent to us.
+                Videos are shrunk (re-encoded) on your device before they are uploaded, where your browser supports
+                it. If it does not, or if shrinking would not make the file smaller, the original file is uploaded as
+                it is.
               </p>
             </>
           ),

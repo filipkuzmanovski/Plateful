@@ -175,13 +175,18 @@ describe('Privacy Policy', () => {
     const section = document.getElementById('posts')!;
     expect(section).not.toBeNull();
     expect(section).toHaveTextContent(
-      'the video, its poster image, your caption, the recipe you linked if any, you as the author, the dates, and the likes, saves and comments it gets',
+      'the video, its poster image, your caption, the recipe you linked if any, you as the author, the dates, ' +
+        'and the likes, saves and comments it gets',
     );
     expect(section).toHaveTextContent('Supabase Storage');
-    expect(section).toHaveTextContent('records which posts you have watched');
+    expect(section).toHaveTextContent('While you are signed in');
+    expect(section).toHaveTextContent('records which posts you have watched for a couple of seconds');
     expect(section).toHaveTextContent('only to order your feed');
     expect(section).toHaveTextContent('deleted when you delete your account or when the post is deleted');
-    expect(section).toHaveTextContent('re-encoded in your browser before it is uploaded');
+    expect(section).toHaveTextContent(
+      'shrunk (re-encoded) on your device before they are uploaded, where your browser supports it',
+    );
+    expect(section).toHaveTextContent('the original file is uploaded as it is');
     expectNoEmoji(section);
   });
 
