@@ -186,7 +186,8 @@ describe('Privacy Policy', () => {
     expect(section).toHaveTextContent(
       'shrunk (re-encoded) on your device before they are uploaded, where your browser supports it',
     );
-    expect(section).toHaveTextContent('the original file is uploaded as it is');
+    expect(section).toHaveTextContent('a clip of up to 20 MB is uploaded as it is, and a larger clip is refused');
+    expect(section).toHaveTextContent('An MP4 is also kept as it is when shrinking would not make it smaller');
     expectNoEmoji(section);
   });
 

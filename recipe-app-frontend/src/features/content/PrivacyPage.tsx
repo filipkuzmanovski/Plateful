@@ -228,8 +228,8 @@ export default function PrivacyPage() {
               </p>
               <p>
                 Videos are shrunk (re-encoded) on your device before they are uploaded, where your browser supports
-                it. If it does not, or if shrinking would not make the file smaller, the original file is uploaded as
-                it is.
+                it. If it does not, a clip of up to 20 MB is uploaded as it is, and a larger clip is refused. An MP4
+                is also kept as it is when shrinking would not make it smaller.
               </p>
             </>
           ),
