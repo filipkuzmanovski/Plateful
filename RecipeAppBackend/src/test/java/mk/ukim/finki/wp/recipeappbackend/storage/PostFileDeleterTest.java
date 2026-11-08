@@ -47,7 +47,7 @@ class PostFileDeleterTest {
     private PostFileDeleter deleterWithKey(String key) {
         RestClient.Builder builder = RestClient.builder();
         server = MockRestServiceServer.bindTo(builder).build();
-        return new PostFileDeleter(URL, key, builder);
+        return new PostFileDeleter(URL, key, builder, true);
     }
 
     @Test

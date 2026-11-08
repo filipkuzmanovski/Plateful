@@ -260,6 +260,29 @@ class PostServiceTest {
     }
 
     @Test
+    void update_nullRecipeId_keepsNonLiveLink() {
+        Post p = post(false);
+        Recipe pending = Recipe.builder().id(RECIPE_ID).title("Shopska").status(RecipeStatus.PENDING).build();
+        p.setRecipe(pending);
+        when(posts.findForUpdateById(POST_ID)).thenReturn(Optional.of(p));
+
+        service.update(USER_ID, POST_ID, new PostUpdateDto("hi", null));
+
+        assertThat(p.getRecipe()).isSameAs(pending);
+    }
+
+    @Test
+    void update_nullRecipeId_clearsLiveLink() {
+        Post p = post(false);
+        p.setRecipe(liveRecipe());
+        when(posts.findForUpdateById(POST_ID)).thenReturn(Optional.of(p));
+
+        service.update(USER_ID, POST_ID, new PostUpdateDto("hi", null));
+
+        assertThat(p.getRecipe()).isNull();
+    }
+
+    @Test
     void delete_publishesFilesEventWithBothPaths() {
         Post p = post(false);
         when(posts.findForUpdateById(POST_ID)).thenReturn(Optional.of(p));

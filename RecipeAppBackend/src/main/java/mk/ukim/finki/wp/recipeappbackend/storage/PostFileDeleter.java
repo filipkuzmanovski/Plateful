@@ -2,12 +2,15 @@ package mk.ukim.finki.wp.recipeappbackend.storage;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 
@@ -24,12 +27,26 @@ public class PostFileDeleter {
     private final RestClient client;
     private final String serviceRoleKey;
 
+    @Autowired
     public PostFileDeleter(@Value("${app.storage.supabase-url}") String supabaseUrl,
                            @Value("${app.storage.service-role-key:}") String serviceRoleKey,
                            RestClient.Builder builder) {
+        // This runs on the shared @Async executor: a stuck storage call must not hold a thread for long.
+        this(supabaseUrl, serviceRoleKey, builder.requestFactory(withTimeouts()), true);
+    }
+
+    /** For tests, which bind their own request factory to the builder. */
+    PostFileDeleter(String supabaseUrl, String serviceRoleKey, RestClient.Builder builder, boolean ready) {
         String base = supabaseUrl.endsWith("/") ? supabaseUrl.substring(0, supabaseUrl.length() - 1) : supabaseUrl;
         this.client = builder.baseUrl(base).build();
         this.serviceRoleKey = serviceRoleKey;
+    }
+
+    private static SimpleClientHttpRequestFactory withTimeouts() {
+        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(Duration.ofSeconds(5));
+        factory.setReadTimeout(Duration.ofSeconds(10));
+        return factory;
     }
 
     public void delete(List<String> paths) {

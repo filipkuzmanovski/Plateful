@@ -130,7 +130,11 @@ public class PostService {
         Post post = lockedPost(postId);
         requireAuthor(post, userId);
         post.setCaption(cleanCaption(dto.caption()));
-        post.setRecipe(liveRecipeOrNull(dto.recipeId()));
+        // PostDto hides a recipe that is no longer live, so the client sends null for it: keep that link then.
+        boolean keepHiddenLink = dto.recipeId() == null && post.getRecipe() != null && !post.getRecipe().isLive();
+        if (!keepHiddenLink) {
+            post.setRecipe(liveRecipeOrNull(dto.recipeId()));
+        }
         // hiddenAt is left alone: an edit never un-hides a post
         return toDtos(List.of(postRepository.save(post)), userId).get(0);
     }
