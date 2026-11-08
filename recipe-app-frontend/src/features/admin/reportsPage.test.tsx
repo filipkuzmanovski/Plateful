@@ -175,3 +175,68 @@ test('theHeaderShowsReportsWithTheCount', async () => {
   expect(link).toHaveAttribute('href', '/admin/reports');
   expect(within(link).getByText('4')).toBeInTheDocument();
 });
+
+const postItem = {
+  kind: 'post',
+  id: 'p-4',
+  recipeId: null,
+  postId: 'p-4',
+  text: 'Crispy dumplings at home',
+  posterUrl: 'http://localhost:54321/poster-p4.jpg',
+  authorName: 'Dana Cook',
+  postedAt: '2026-11-05T10:00:00Z',
+  openCount: 2,
+  hidden: true,
+  reports: [
+    { reason: 'spam', note: null, createdAt: '2026-11-06T10:00:00Z' },
+    { reason: 'other', note: 'Not mine', createdAt: '2026-11-07T10:00:00Z' },
+  ],
+};
+const postCommentItem = { ...commentItem, id: 'c-11', recipeId: null, postId: 'p-8', text: 'Rude remark on a post' };
+
+test('reportsQueue_postEntry_openDismissRemove', async () => {
+  serve([postItem]);
+  let dismissed = false;
+  let removeBody: unknown;
+  server.use(
+    http.post(`${BASE}/api/admin/reports/posts/p-4/dismiss`, () => {
+      dismissed = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
+    http.post(`${BASE}/api/admin/posts/p-4/remove`, async ({ request }) => {
+      removeBody = await request.json();
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderApp('/admin/reports');
+
+  const article = (await screen.findByText('Crispy dumplings at home')).closest('article')!;
+  expect(within(article).getByText('Post')).toBeInTheDocument();
+  expect(within(article).getByText('Hidden')).toBeInTheDocument();
+  expect(within(article).getByText(/Dana Cook/)).toBeInTheDocument();
+  expect(article.querySelector('img')).toHaveAttribute('src', postItem.posterUrl);
+  expect(within(article).getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/posts/p-4');
+
+  await userEvent.click(within(article).getByRole('button', { name: 'Dismiss' }));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Dismiss' }));
+  await waitFor(() => expect(dismissed).toBe(true));
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Remove this post?')).toBeInTheDocument();
+  await userEvent.type(within(dialog).getByLabelText('Reason'), 'Spam video');
+  serve([]);
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove post' }));
+  await waitFor(() => expect(removeBody).toEqual({ reason: 'Spam video' }));
+  expect(await screen.findByText('No open reports.')).toBeInTheDocument();
+  expectNoEmoji();
+});
+
+test('reportsQueue_postComment_opensPost', async () => {
+  serve([postCommentItem]);
+  renderApp('/admin/reports');
+  const article = (await screen.findByText('Rude remark on a post')).closest('article')!;
+  expect(within(article).getByText('Comment')).toBeInTheDocument();
+  expect(within(article).getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/posts/p-8');
+});

@@ -10,11 +10,16 @@ export interface ReportEntry {
 
 /** One reported recipe or comment in the admin queue. Never carries who reported it. */
 export interface ReportedItem {
-  kind: 'recipe' | 'comment';
+  kind: 'recipe' | 'comment' | 'post';
   id: string;
-  recipeId: string;
-  /** A comment's text, or a recipe's title. */
-  text: string;
+  /** The recipe itself, or a recipe comment's recipe; null for a post and a post comment. */
+  recipeId: string | null;
+  /** The post itself, or a post comment's post; null for a recipe and a recipe comment. */
+  postId: string | null;
+  /** A comment's text, a recipe's title, or a post's caption (may be empty). */
+  text: string | null;
+  /** Set for a post only. */
+  posterUrl: string | null;
   /** Null for an imported recipe. */
   authorName: string | null;
   postedAt: string;
@@ -40,6 +45,10 @@ export const dismissRecipeReports = (id: string) =>
 export const dismissCommentReports = (id: string) =>
   apiVoid(`/api/admin/reports/comments/${encodeURIComponent(id)}/dismiss`, { method: 'POST' });
 
+/** Closes the open reports on a post without removing it; a hidden post shows again. */
+export const dismissPostReports = (id: string) =>
+  apiVoid(`/api/admin/reports/posts/${encodeURIComponent(id)}/dismiss`, { method: 'POST' });
+
 /** An admin takes down any recipe; its author is emailed the reason. */
 export const removeRecipe = (id: string, reason: string) =>
   apiVoid(`/api/admin/recipes/${encodeURIComponent(id)}/remove`, {
@@ -60,3 +69,10 @@ export const MFA_SETUP_MESSAGE = 'Set up two-factor authentication to remove con
 /** True for the 403 an admin gets until they have set up two-factor authentication. */
 export const isAdminMfaSetupRequired = (e: unknown): boolean =>
   e instanceof ApiError && e.status === 403 && e.code === 'admin_mfa_setup_required';
+
+/** An admin takes down any post; its author is emailed the reason. */
+export const removePost = (id: string, reason: string) =>
+  apiVoid(`/api/admin/posts/${encodeURIComponent(id)}/remove`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });

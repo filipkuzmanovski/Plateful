@@ -12,6 +12,7 @@ import { SavedRecipesPanel } from '@/features/saved/SavedRecipesPanel';
 import { SavedAiRecipes } from '@/features/ai/SavedAiRecipes';
 import { PreferencesPanel } from '@/features/preferences/PreferencesPanel';
 import { CookbooksPanel } from '@/features/cookbooks/CookbooksPanel';
+import { UserPosts } from '@/features/posts/UserPosts';
 import { ProfileHeader } from './ProfileHeader';
 import { ProfileTabs } from './ProfileTabs';
 import { TwoFactorSettings } from './TwoFactorSettings';
@@ -101,6 +102,7 @@ export default function MyProfilePage() {
             )}
           </>
         }
+        posts={<UserPosts userId={profile.id} own />}
         saved={<SavedRecipesPanel />}
         cookbooks={<CookbooksPanel />}
         ai={<SavedAiRecipes />}

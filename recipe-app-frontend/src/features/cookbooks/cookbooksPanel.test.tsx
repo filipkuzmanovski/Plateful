@@ -92,7 +92,7 @@ describe('the tab', () => {
     const tab = await screen.findByRole('tab', { name: 'Cookbooks' });
     expect(tab).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
-      'My recipes', 'Saved', 'Cookbooks', 'AI recipes', 'Preferences',
+      'My recipes', 'Posts', 'Saved', 'Cookbooks', 'AI recipes', 'Preferences',
     ]);
     expectNoEmoji();
   });

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 
 const TABS = [
   { key: 'mine', label: 'My recipes' },
+  { key: 'posts', label: 'Posts' },
   { key: 'saved', label: 'Saved' },
   { key: 'cookbooks', label: 'Cookbooks' },
   { key: 'ai', label: 'AI recipes' },
@@ -16,11 +17,12 @@ const panelId = (key: TabKey) => `profile-panel-${key}`;
 
 /**
  * The "My recipes" / "Saved" / "Cookbooks" / "AI recipes" / "Preferences" tabs on the user's own profile. The selected tab lives in the URL
- * (`?tab=saved`, `?tab=cookbooks`, `?tab=ai` or `?tab=preferences`; anything else is "My recipes"). Arrow keys move focus and select (automatic activation).
+ * (`?tab=posts`, `?tab=saved`, `?tab=cookbooks`, `?tab=ai` or `?tab=preferences`; anything else is "My recipes"). Arrow keys move focus and select (automatic activation).
  * Only the selected panel's content is rendered, so the Saved, Cookbooks and AI recipes lists and preferences are not fetched until opened.
  */
 export function ProfileTabs({
   mine,
+  posts,
   saved,
   cookbooks,
   ai,
@@ -28,6 +30,7 @@ export function ProfileTabs({
   needsAttention = 0,
 }: {
   mine: ReactNode;
+  posts: ReactNode;
   saved: ReactNode;
   cookbooks: ReactNode;
   ai: ReactNode;
@@ -38,7 +41,7 @@ export function ProfileTabs({
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
   const selected: TabKey = TABS.find((t) => t.key === tabParam)?.key ?? 'mine';
-  const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({ mine: null, saved: null, cookbooks: null, ai: null, preferences: null });
+  const tabRefs = useRef<Record<TabKey, HTMLButtonElement | null>>({ mine: null, posts: null, saved: null, cookbooks: null, ai: null, preferences: null });
 
   function select(key: TabKey) {
     const next = new URLSearchParams(params);
@@ -64,7 +67,7 @@ export function ProfileTabs({
     tabRefs.current[key]?.focus();
   }
 
-  const content: Record<TabKey, ReactNode> = { mine, saved, cookbooks, ai, preferences };
+  const content: Record<TabKey, ReactNode> = { mine, posts, saved, cookbooks, ai, preferences };
 
   return (
     <div className="mt-10">

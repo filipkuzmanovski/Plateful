@@ -6,6 +6,7 @@ import { RecipeCard } from '@/components/RecipeCard';
 import { Pagination } from '@/components/Pagination';
 import { UserRoundX } from 'lucide-react';
 import { EmptyState, SectionHeading, Spinner } from '@/components/ui';
+import { UserPosts } from '@/features/posts/UserPosts';
 import { ProfileHeader } from './ProfileHeader';
 
 function PublicProfileContent({ id }: { id: string }) {
@@ -42,6 +43,8 @@ function PublicProfileContent({ id }: { id: string }) {
           <Pagination page={recipes.data.page.number} totalPages={recipes.data.page.totalPages} onPage={setPage} />
         </>
       )}
+      <SectionHeading>Posts</SectionHeading>
+      <UserPosts userId={id} />
     </div>
   );
 }
