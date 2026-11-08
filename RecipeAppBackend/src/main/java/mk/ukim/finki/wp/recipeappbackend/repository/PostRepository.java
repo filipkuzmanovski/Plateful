@@ -40,7 +40,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     List<Post> findWithAuthorByIdIn(@Param("ids") Collection<UUID> ids);
 
     /**
-     * One feed page plus one lookahead row (11): live posts created up to :session, unwatched (group 0) before
+     * One feed page plus one lookahead row (:limit is the page size plus one): live posts created up to :session, unwatched (group 0) before
      * watched (group 1), newest first, after the cursor when :hasCursor. A view counts as watched only when
      * seen_at < :session, so a view recorded during the visit leaves the post in group 0. The cursor arguments
      * are ignored (but must be non-null) when :hasCursor is false.
@@ -59,12 +59,13 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
                OR grp > :cGroup
                OR (grp = :cGroup AND (created_at < :cCreated OR (created_at = :cCreated AND id < :cId)))
             ORDER BY grp ASC, created_at DESC, id DESC
-            LIMIT 11
+            LIMIT :limit
             """)
     List<FeedRow> feedPage(@Param("viewer") UUID viewer,
                            @Param("session") OffsetDateTime session,
                            @Param("hasCursor") boolean hasCursor,
                            @Param("cGroup") int cGroup,
                            @Param("cCreated") OffsetDateTime cCreated,
-                           @Param("cId") UUID cId);
+                           @Param("cId") UUID cId,
+                           @Param("limit") int limit);
 }

@@ -4,9 +4,11 @@ import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.FeedPageDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.FeedRow;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -33,13 +35,27 @@ public class FeedService {
 
     private final PostRepository postRepository;
     private final PostService postService;
+    private final Clock clock;
 
+    @Autowired
     public FeedService(PostRepository postRepository, PostService postService) {
-        this.postRepository = postRepository;
-        this.postService = postService;
+        this(postRepository, postService, Clock.systemUTC());
     }
 
-    public FeedPageDto page(UUID viewerId, OffsetDateTime session, String cursor) {
+    FeedService(PostRepository postRepository, PostService postService, Clock clock) {
+        this.postRepository = postRepository;
+        this.postService = postService;
+        this.clock = clock;
+    }
+
+    /**
+     * {@code sessionOrNull} is absent on the first page: the session is then the server's now (microseconds, as
+     * the database stores). Later pages echo back the value this method returned, so views recorded by the
+     * server during the visit always fall at or after it, whatever the client clock says.
+     */
+    public FeedPageDto page(UUID viewerId, OffsetDateTime sessionOrNull, String cursor) {
+        OffsetDateTime session = sessionOrNull != null ? sessionOrNull
+                : OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
         FeedCursor from = cursor == null || cursor.isBlank() ? null : FeedCursor.decode(cursor);
         // Signed out: a viewer with no views, so every post is unwatched and the order is newest first.
         UUID queryViewer = viewerId == null ? UUID.randomUUID() : viewerId;
@@ -47,7 +63,8 @@ public class FeedService {
                 from != null,
                 from == null ? 0 : from.group(),
                 from == null ? EPOCH : from.createdAt(),
-                from == null ? NO_ONE : from.id());
+                from == null ? NO_ONE : from.id(),
+                PAGE_SIZE + 1);
 
         boolean more = rows.size() > PAGE_SIZE;
         List<FeedRow> pageRows = more ? rows.subList(0, PAGE_SIZE) : rows;
@@ -67,6 +84,6 @@ public class FeedService {
         List<Post> ordered = ids.stream().map(byId::get)
                 .filter(p -> p != null && p.isLive())
                 .toList();
-        return new FeedPageDto(postService.toDtos(ordered, viewerId), next);
+        return new FeedPageDto(postService.toDtos(ordered, viewerId), next, session);
     }
 }

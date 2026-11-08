@@ -229,13 +229,13 @@ class PostRepositoryDbTest {
     // Group 0 first page, keeping only fixture ids; real posts are older, so fixtures lead the page.
     private List<UUID> firstPage(UUID viewer, OffsetDateTime session, List<UUID> mine) {
         return posts.feedPage(viewer, session, false, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
-                new UUID(0, 0)).stream().map(FeedRow::getId).filter(mine::contains).toList();
+                new UUID(0, 0), 11).stream().map(FeedRow::getId).filter(mine::contains).toList();
     }
 
     // Everything after the last possible unwatched row, so only watched (group 1) rows come back.
     private List<FeedRow> watchedOnly(UUID viewer, OffsetDateTime session) {
         return posts.feedPage(viewer, session, true, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
-                new UUID(0, 0));
+                new UUID(0, 0), 11);
     }
 
     @Test
@@ -267,6 +267,16 @@ class PostRepositoryDbTest {
         viewAt(otherId, first, session.plusHours(1));
 
         assertThat(firstPage(otherId, session, List.of(first, second))).containsExactly(first, second);
+        assertThat(watchedOnly(otherId, session)).isEmpty();
+    }
+
+    @Test
+    void feedQuery_viewExactlyAtSession_staysUnwatched() {
+        UUID post = newFeedPost(3, false);
+        OffsetDateTime session = inDays(10).truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        viewAt(otherId, post, session); // seen_at == session counts as unwatched (spec: >= session)
+
+        assertThat(firstPage(otherId, session, List.of(post))).containsExactly(post);
         assertThat(watchedOnly(otherId, session)).isEmpty();
     }
 

@@ -54,13 +54,13 @@ public class PostController {
         return postService.canPost(userId);
     }
 
-    /** Open to everyone. {@code session} is the time the client opened the feed; it defaults to now. */
+    /** Open to everyone. {@code session} is optional: the server anchors it on the first page and returns it. */
     @GetMapping("/feed")
     public FeedPageDto feed(@OptionalCurrentUserId UUID viewerId,
                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                             OffsetDateTime session,
                             @RequestParam(required = false) String cursor) {
-        return feedService.page(viewerId, session == null ? OffsetDateTime.now() : session, cursor);
+        return feedService.page(viewerId, session, cursor);
     }
 
     @GetMapping("/{id}")

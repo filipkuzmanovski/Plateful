@@ -20,11 +20,6 @@ public interface PostSaveRepository extends JpaRepository<PostSave, PostSaveId> 
     @Query("SELECT s.id.postId FROM PostSave s WHERE s.id.userId = :userId AND s.id.postId IN :postIds")
     List<UUID> findSavedPostIds(@Param("userId") UUID userId, @Param("postIds") Collection<UUID> postIds);
 
-    // Newest save first, with the post fetched; post_id breaks ties so paging stays stable.
-    @EntityGraph(attributePaths = "post")
-    @Query(value = "SELECT s FROM PostSave s WHERE s.id.userId = :userId ORDER BY s.createdAt DESC, s.id.postId ASC",
-            countQuery = "SELECT COUNT(s) FROM PostSave s WHERE s.id.userId = :userId")
-    Page<PostSave> findByUserIdOrderByCreatedAtDesc(@Param("userId") UUID userId, Pageable pageable);
 
     /** Returns the rows inserted, 0 or 1: repeating the request is harmless and race-free. */
     @Transactional

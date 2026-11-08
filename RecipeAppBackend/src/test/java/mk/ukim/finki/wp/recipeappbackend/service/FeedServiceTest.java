@@ -93,7 +93,7 @@ class FeedServiceTest {
     }
 
     private void queryReturns(List<FeedRow> rows) {
-        when(posts.feedPage(any(), any(), anyBoolean(), anyInt(), any(), any())).thenReturn(rows);
+        when(posts.feedPage(any(), any(), anyBoolean(), anyInt(), any(), any(), anyInt())).thenReturn(rows);
     }
 
     @Test
@@ -106,7 +106,7 @@ class FeedServiceTest {
                 .containsExactly(new UUID(0, 1), new UUID(0, 2), new UUID(0, 3));
         assertThat(page.nextCursor()).isNull();
         ArgumentCaptor<UUID> viewer = ArgumentCaptor.forClass(UUID.class);
-        verify(posts).feedPage(viewer.capture(), eq(SESSION), eq(false), eq(0), any(), any());
+        verify(posts).feedPage(viewer.capture(), eq(SESSION), eq(false), eq(0), any(), any(), eq(11));
         assertThat(viewer.getValue()).isNotNull(); // a viewer with no views, never null in the SQL
         verify(postService).toDtos(any(), isNull());
     }
@@ -121,7 +121,7 @@ class FeedServiceTest {
 
         assertThat(page.items()).extracting(PostDto::id)
                 .containsExactly(new UUID(0, 1), new UUID(0, 2), new UUID(0, 9));
-        verify(posts).feedPage(eq(VIEWER), eq(SESSION), eq(false), eq(0), any(), any());
+        verify(posts).feedPage(eq(VIEWER), eq(SESSION), eq(false), eq(0), any(), any(), eq(11));
         verify(postService).toDtos(any(), eq(VIEWER));
     }
 
@@ -133,7 +133,7 @@ class FeedServiceTest {
 
         assertThat(page.items()).isEmpty();
         assertThat(page.nextCursor()).isNull();
-        verify(posts).feedPage(any(), eq(SESSION), anyBoolean(), anyInt(), any(), any());
+        verify(posts).feedPage(any(), eq(SESSION), anyBoolean(), anyInt(), any(), any(), anyInt());
         verify(posts, never()).findWithAuthorByIdIn(any());
     }
 
@@ -167,7 +167,7 @@ class FeedServiceTest {
 
         assertThat(last.items()).hasSize(4);
         assertThat(last.nextCursor()).isNull();
-        verify(posts).feedPage(eq(VIEWER), eq(SESSION), eq(true), eq(0), eq(cursor.createdAt()), eq(cursor.id()));
+        verify(posts).feedPage(eq(VIEWER), eq(SESSION), eq(true), eq(0), eq(cursor.createdAt()), eq(cursor.id()), eq(11));
     }
 
     @Test
@@ -184,13 +184,35 @@ class FeedServiceTest {
         assertThat(second.items()).extracting(PostDto::id).containsExactly(new UUID(0, 11));
         FeedCursor used = FeedCursor.decode(first.nextCursor());
         verify(posts).feedPage(eq(VIEWER), eq(SESSION), eq(true), eq(used.group()), eq(used.createdAt()),
-                eq(used.id()));
+                eq(used.id()), eq(11));
+    }
+
+    @Test
+    void feed_withoutSession_usesServerNowAndReturnsIt() {
+        queryReturns(rows(1, 0));
+        Instant now = Instant.parse("2026-11-08T12:00:00.123456789Z");
+        FeedService clocked = new FeedService(posts, postService, java.time.Clock.fixed(now, ZoneOffset.UTC));
+
+        FeedPageDto page = clocked.page(VIEWER, null, null);
+
+        OffsetDateTime expected = OffsetDateTime.ofInstant(Instant.parse("2026-11-08T12:00:00.123456Z"), ZoneOffset.UTC);
+        assertThat(page.session()).isEqualTo(expected);
+        verify(posts).feedPage(eq(VIEWER), eq(expected), eq(false), eq(0), any(), any(), eq(11));
+    }
+
+    @Test
+    void feed_withSession_echoesIt() {
+        queryReturns(rows(1, 0));
+
+        FeedPageDto page = service.page(VIEWER, SESSION, null);
+
+        assertThat(page.session()).isEqualTo(SESSION);
     }
 
     @Test
     void badCursor_isInvalidPost_andNeverQueries() {
         assertThatThrownBy(() -> service.page(VIEWER, SESSION, "garbage!"))
                 .isInstanceOf(PostException.class).hasMessage("Bad cursor.");
-        verify(posts, never()).feedPage(any(), any(), anyBoolean(), anyInt(), any(), any());
+        verify(posts, never()).feedPage(any(), any(), anyBoolean(), anyInt(), any(), any(), anyInt());
     }
 }

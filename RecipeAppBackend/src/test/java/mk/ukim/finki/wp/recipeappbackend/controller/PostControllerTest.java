@@ -194,12 +194,23 @@ class PostControllerTest {
         OffsetDateTime session = OffsetDateTime.parse("2026-11-08T12:00:00Z");
         when(feedService.page(isNull(), eq(session), eq("abc")))
                 .thenReturn(new mk.ukim.finki.wp.recipeappbackend.model.displayDTO.FeedPageDto(
-                        java.util.List.of(dto()), "next"));
+                        java.util.List.of(dto()), "next", session));
 
         mockMvc.perform(get("/api/posts/feed").param("session", "2026-11-08T12:00:00Z").param("cursor", "abc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items[0].id").value(POST_ID.toString()))
-                .andExpect(jsonPath("$.nextCursor").value("next"));
+                .andExpect(jsonPath("$.nextCursor").value("next"))
+                .andExpect(jsonPath("$.session").exists());
+    }
+
+    @Test
+    void feed_withoutSession_passesNullSoTheServerAnchorsIt() throws Exception {
+        when(feedService.page(isNull(), isNull(), isNull()))
+                .thenReturn(new mk.ukim.finki.wp.recipeappbackend.model.displayDTO.FeedPageDto(
+                        java.util.List.of(), null, OffsetDateTime.parse("2026-11-08T12:00:00Z")));
+
+        mockMvc.perform(get("/api/posts/feed")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.session").exists());
     }
 
     @Test
