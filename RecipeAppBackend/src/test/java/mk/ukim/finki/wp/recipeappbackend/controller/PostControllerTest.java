@@ -8,6 +8,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeVideoCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.CanPostDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.PostDto;
 import mk.ukim.finki.wp.recipeappbackend.security.MfaFactorLookup;
+import mk.ukim.finki.wp.recipeappbackend.service.FeedService;
 import mk.ukim.finki.wp.recipeappbackend.service.PostService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +47,8 @@ class PostControllerTest {
 
     @MockitoBean
     PostService postService;
+    @MockitoBean
+    FeedService feedService;
     @MockitoBean
     JwtDecoder jwtDecoder;
     @MockitoBean
@@ -184,5 +187,25 @@ class PostControllerTest {
         verify(postService).delete(USER_ID, POST_ID);
 
         mockMvc.perform(delete("/api/posts/" + POST_ID)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void feed_isPublic_andPassesSessionAndCursor() throws Exception {
+        OffsetDateTime session = OffsetDateTime.parse("2026-11-08T12:00:00Z");
+        when(feedService.page(isNull(), eq(session), eq("abc")))
+                .thenReturn(new mk.ukim.finki.wp.recipeappbackend.model.displayDTO.FeedPageDto(
+                        java.util.List.of(dto()), "next"));
+
+        mockMvc.perform(get("/api/posts/feed").param("session", "2026-11-08T12:00:00Z").param("cursor", "abc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].id").value(POST_ID.toString()))
+                .andExpect(jsonPath("$.nextCursor").value("next"));
+    }
+
+    @Test
+    void feed_badCursor_is400() throws Exception {
+        when(feedService.page(any(), any(), eq("zzz"))).thenThrow(PostException.invalid("Bad cursor."));
+
+        mockMvc.perform(get("/api/posts/feed").param("cursor", "zzz")).andExpect(status().isBadRequest());
     }
 }

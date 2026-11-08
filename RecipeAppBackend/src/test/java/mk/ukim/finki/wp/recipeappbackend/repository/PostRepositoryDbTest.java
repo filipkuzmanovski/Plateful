@@ -1,5 +1,7 @@
 package mk.ukim.finki.wp.recipeappbackend.repository;
 
+import mk.ukim.finki.wp.recipeappbackend.model.entities.PostSave;
+import mk.ukim.finki.wp.recipeappbackend.model.projection.FeedRow;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -13,6 +15,9 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
 
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -42,6 +47,10 @@ class PostRepositoryDbTest {
     private RecipeCommentRepository comments;
     @Autowired
     private CommentReactionRepository reactions;
+    @Autowired
+    private PostRepository posts;
+    @Autowired
+    private PostSaveRepository saves;
 
     private UUID authorId;
     private UUID otherId;
@@ -196,5 +205,82 @@ class PostRepositoryDbTest {
         List<PostCount> counts = comments.countLiveByPostIds(List.of(busyPost, quietPost));
 
         assertThat(counts).containsExactly(new PostCount(busyPost, 2));
+    }
+
+    // A feed fixture post, created `days` from now (negative: in the past), optionally hidden. The fixtures sit
+    // in the future so they are the newest rows, whatever real posts the database already holds.
+    private UUID newFeedPost(int days, boolean hidden) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO posts (id, user_id, video_path, video_poster_path, video_duration_seconds, "
+                + "created_at, hidden_at) VALUES (?, ?, ?, ?, 10, now() + make_interval(days => ?), "
+                + "CASE WHEN ? THEN now() END)", id, authorId, authorId + "/" + id + ".mp4",
+                authorId + "/" + id + ".jpg", days, hidden);
+        return id;
+    }
+
+    private void viewAt(UUID viewer, UUID post, OffsetDateTime seenAt) {
+        jdbc.update("INSERT INTO post_views (user_id, post_id, seen_at) VALUES (?, ?, ?)", viewer, post, seenAt);
+    }
+
+    private static OffsetDateTime inDays(int days) {
+        return OffsetDateTime.now(ZoneOffset.UTC).plusDays(days);
+    }
+
+    // Group 0 first page, keeping only fixture ids; real posts are older, so fixtures lead the page.
+    private List<UUID> firstPage(UUID viewer, OffsetDateTime session, List<UUID> mine) {
+        return posts.feedPage(viewer, session, false, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
+                new UUID(0, 0)).stream().map(FeedRow::getId).filter(mine::contains).toList();
+    }
+
+    // Everything after the last possible unwatched row, so only watched (group 1) rows come back.
+    private List<FeedRow> watchedOnly(UUID viewer, OffsetDateTime session) {
+        return posts.feedPage(viewer, session, true, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
+                new UUID(0, 0));
+    }
+
+    @Test
+    void feedQuery_ordersUnwatchedFirstThenNewest() {
+        UUID newest = newFeedPost(3, false);
+        UUID watched = newFeedPost(2, false);
+        UUID older = newFeedPost(1, false);
+        UUID hidden = newFeedPost(4, true);
+        UUID afterSession = newFeedPost(20, false);
+        List<UUID> mine = List.of(newest, watched, older, hidden, afterSession);
+        OffsetDateTime session = inDays(10);
+        viewAt(otherId, watched, OffsetDateTime.now(ZoneOffset.UTC)); // before the session
+
+        // a viewer who watched one post: unwatched newest first, hidden and after-session posts left out
+        assertThat(firstPage(otherId, session, mine)).containsExactly(newest, older);
+        List<FeedRow> watchedRows = watchedOnly(otherId, session);
+        assertThat(watchedRows).extracting(FeedRow::getId).containsExactly(watched);
+        assertThat(watchedRows.get(0).getGrp()).isEqualTo(1);
+        // someone with no views: plain newest first
+        assertThat(firstPage(authorId, session, mine)).containsExactly(newest, watched, older);
+    }
+
+    @Test
+    void feedQuery_viewAfterSession_staysUnwatched() {
+        UUID first = newFeedPost(3, false);
+        UUID second = newFeedPost(2, false);
+        OffsetDateTime session = inDays(10);
+        // watched during the visit: seen_at is at or after the session, so it must not change group
+        viewAt(otherId, first, session.plusHours(1));
+
+        assertThat(firstPage(otherId, session, List.of(first, second))).containsExactly(first, second);
+        assertThat(watchedOnly(otherId, session)).isEmpty();
+    }
+
+    @Test
+    void savedPostsQuery_leavesOutHiddenPosts() {
+        UUID live = newFeedPost(1, false);
+        UUID hidden = newFeedPost(2, true);
+        jdbc.update("INSERT INTO post_saves (user_id, post_id) VALUES (?, ?)", otherId, live);
+        jdbc.update("INSERT INTO post_saves (user_id, post_id) VALUES (?, ?)", otherId, hidden);
+
+        var page = saves.findLiveByUserId(otherId, PageRequest.of(0, 12));
+
+        assertThat(page.getContent()).extracting(PostSave::getPost).extracting(p -> p.getId())
+                .containsExactly(live);
+        assertThat(page.getTotalElements()).isEqualTo(1);
     }
 }

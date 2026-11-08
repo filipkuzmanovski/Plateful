@@ -4,10 +4,13 @@ import jakarta.validation.Valid;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.PostCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.PostUpdateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.CanPostDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.FeedPageDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.PostDto;
 import mk.ukim.finki.wp.recipeappbackend.security.CurrentUserId;
 import mk.ukim.finki.wp.recipeappbackend.security.OptionalCurrentUserId;
+import mk.ukim.finki.wp.recipeappbackend.service.FeedService;
 import mk.ukim.finki.wp.recipeappbackend.service.PostService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,9 +19,11 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
@@ -31,9 +36,11 @@ import java.util.UUID;
 public class PostController {
 
     private final PostService postService;
+    private final FeedService feedService;
 
-    public PostController(PostService postService) {
+    public PostController(PostService postService, FeedService feedService) {
         this.postService = postService;
+        this.feedService = feedService;
     }
 
     @PostMapping
@@ -45,6 +52,15 @@ public class PostController {
     @GetMapping("/can-post")
     public CanPostDto canPost(@CurrentUserId UUID userId) {
         return postService.canPost(userId);
+    }
+
+    /** Open to everyone. {@code session} is the time the client opened the feed; it defaults to now. */
+    @GetMapping("/feed")
+    public FeedPageDto feed(@OptionalCurrentUserId UUID viewerId,
+                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
+                            OffsetDateTime session,
+                            @RequestParam(required = false) String cursor) {
+        return feedService.page(viewerId, session == null ? OffsetDateTime.now() : session, cursor);
     }
 
     @GetMapping("/{id}")
