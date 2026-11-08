@@ -189,9 +189,11 @@ A post is live when `hidden_at IS NULL`.
 `GET /api/posts/feed?session=<ISO time>&cursor=<opaque>`, open to everyone.
 A page holds 10 posts.
 
-- It shows live posts with `created_at <= session`. The client sets `session`
-  once, when the feed opens, so posts created or watched during the visit do
-  not move or repeat.
+- It shows live posts with `created_at <= session`. The server sets `session`
+  on the first page, which leaves it out, and returns it with every page. The
+  client sends it back for the rest of the visit, so posts created or watched
+  during the visit do not move or repeat. Using the server's clock means a
+  client clock that runs ahead cannot do that either.
 - Signed in, the order is: posts with no view before `session` first, then
   posts viewed before `session`, each part newest first by `(created_at,
   id)`. Signed out, the order is newest first.

@@ -333,7 +333,7 @@ LIMIT 11
     - `type Post` mirroring `PostDto`;
     - `createPost`, `updatePost`, `deletePost` and `getPost`;
     - `canPost(): Promise<{ allowed: boolean; reason: 'storage_full' | 'post_limit' | null }>`;
-    - `getFeed(session: string, cursor: string | null): Promise<{ items: Post[]; nextCursor: string | null }>`;
+    - `getFeed(session: string | null, cursor: string | null): Promise<{ items: Post[]; nextCursor: string | null; session: string }>`;
     - `recordView`, `likePost`, `unlikePost`, `savePost` and `unsavePost`;
     - `getSavedPosts(page)`, `getUserPosts(userId, page)`;
     - `getPostComments`, `addPostComment` and `getMyPostReactions`.
@@ -375,7 +375,7 @@ LIMIT 11
 **Interfaces:**
 - Consumes: `api/posts.ts` from Task 6, and `CommentsSection` with `target`.
 - Produces:
-  - `useFeed(startPostId?: string)`: a TanStack `useInfiniteQuery` keyed `['feed', session]`. `session` is set once with `useState(() => new Date().toISOString())`. With `startPostId`, `getPost` goes first and that id is removed from later pages.
+  - `useFeed(startPostId?: string)`: a TanStack `useInfiniteQuery` keyed `['feed']`. The first page is fetched without `session`. Every later page sends back the `session` the first page returned (`FeedPageDto.session`, per the Task 3 ruling). With `startPostId`, `getPost` goes first and that id is removed from later pages.
   - `useActivePost(container)` returns the index of the post at least 60% visible, using `IntersectionObserver`.
 
 - [ ] **Step 1: Write failing tests in `feed.test.tsx`.**
