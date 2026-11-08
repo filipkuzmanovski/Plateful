@@ -2,6 +2,7 @@ package mk.ukim.finki.wp.recipeappbackend.model.createDTO;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
@@ -21,6 +22,14 @@ public record RecipeCommentCreateDto(
     public RecipeComment toEntity(Recipe recipe, User user) {
         return RecipeComment.builder()
                 .recipe(recipe)
+                .user(user)
+                .body(body)
+                .build();
+    }
+
+    public RecipeComment toEntity(Post post, User user) {
+        return RecipeComment.builder()
+                .post(post)
                 .user(user)
                 .body(body)
                 .build();

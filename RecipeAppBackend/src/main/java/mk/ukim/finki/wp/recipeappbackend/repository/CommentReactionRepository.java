@@ -75,6 +75,16 @@ public interface CommentReactionRepository extends JpaRepository<CommentReaction
     List<MyCommentReaction> findMyReactionsForRecipe(@Param("recipeId") UUID recipeId,
                                                      @Param("userId") UUID userId);
 
+    // The same for the comments on one post.
+    @Query("""
+            SELECT new mk.ukim.finki.wp.recipeappbackend.model.projection.MyCommentReaction(
+                r.comment.id, r.isLike)
+            FROM CommentReaction r
+            WHERE r.comment.post.id = :postId AND r.user.id = :userId
+            """)
+    List<MyCommentReaction> findMyReactionsForPost(@Param("postId") UUID postId,
+                                                   @Param("userId") UUID userId);
+
     // BUGFIX (review issue #4, upsert race): same reasoning as
     // RecipeRatingRepository.upsertRating() — look-up-then-insert in the
     // service has a race where two concurrent requests both insert and one
