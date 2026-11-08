@@ -39,8 +39,8 @@ export default function AppRoutes() {
         <Route path="/cook" element={<ProtectedRoute key="cook"><CookPage /></ProtectedRoute>} />
         <Route path="/posts/new" element={<ProtectedRoute key="post-new"><NewPostPage /></ProtectedRoute>} />
         <Route path="/posts/:id/edit" element={<ProtectedRoute key="post-edit"><EditPostPage /></ProtectedRoute>} />
-        <Route path="/posts/:id" element={<FeedPage />} />
-        <Route path="/feed" element={<FeedPage />} />
+        <Route path="/posts/:id" element={<FeedPage key="post" />} />
+        <Route path="/feed" element={<FeedPage key="feed" />} />
         <Route path="/users/:id" element={<PublicProfilePage />} />
         <Route path="/cookbooks/new" element={<ProtectedRoute key="cookbook-new"><NewCookbookPage /></ProtectedRoute>} />
         <Route path="/cookbooks/:id" element={<ProtectedRoute key="cookbook"><CookbookPage /></ProtectedRoute>} />

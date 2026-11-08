@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Play, Volume2, VolumeX } from 'lucide-react';
 import type { Post } from '@/api/posts';
@@ -32,7 +32,17 @@ export function FeedItem({
   onOpenComments: () => void;
 }) {
   const active = role === 'active';
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  // When the video leaves the page, release its source: a bare unmount can leave the download running until GC.
+  const attachVideo = useCallback((el: HTMLVideoElement | null) => {
+    videoRef.current = el;
+    if (!el) return;
+    return () => {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    };
+  }, []);
   const [playing, setPlaying] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
@@ -71,7 +81,7 @@ export function FeedItem({
           <img src={post.posterUrl} alt="" className="size-full object-cover" />
         ) : (
           <video
-            ref={videoRef}
+            ref={attachVideo}
             src={post.videoUrl}
             poster={post.posterUrl}
             preload={active ? 'auto' : 'metadata'}

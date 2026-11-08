@@ -2,7 +2,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ClipboardCheck, LogOut, Plus, UserRound, Video } from 'lucide-react';
+import { ChevronDown, Clapperboard, ClipboardCheck, LogOut, Plus, UserRound, Video } from 'lucide-react';
 import { getReportCount } from '@/api/admin';
 import { useAuth } from '@/auth/AuthProvider';
 import { IdleSessionGuard } from '@/auth/IdleSessionGuard';
@@ -156,6 +156,10 @@ export default function AppShell() {
                       data-testid="user-menu"
                       className="absolute right-0 z-40 mt-2 w-56 origin-top-right rounded-card border border-rule bg-surface p-1.5 text-left shadow-float"
                     >
+                      <Link to="/feed" onClick={() => setMenuOpen(false)} className={`${menuItem} md:hidden`}>
+                        <Clapperboard aria-hidden="true" className="size-4 text-ink-soft" />
+                        Feed
+                      </Link>
                       <Link
                         to="/recipes/new"
                         onClick={() => setMenuOpen(false)}

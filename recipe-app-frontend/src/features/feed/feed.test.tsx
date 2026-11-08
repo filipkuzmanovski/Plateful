@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/server';
 import { renderApp } from '@/test/utils';
@@ -51,9 +51,11 @@ beforeEach(() => {
   // jsdom does not implement media playback.
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
   vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   server.use(http.get(`${BASE}/api/users/me`, () => HttpResponse.json(profileFixture)));
 });
 afterEach(() => {
+  cleanup(); // unmounting pauses videos, so it must happen while the media stubs are still in place
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -72,7 +74,7 @@ function stubFeed(items: Post[], nextCursor: string | null = null) {
     http.get(`${BASE}/api/posts/feed`, ({ request }) => {
       requests.push(new URL(request.url));
       // Only the first page has a next one, so a stub never serves the same posts twice.
-      return HttpResponse.json({ items, nextCursor: request.url.includes('cursor=') ? null : nextCursor, session: '2026-11-08T12:00:00Z' });
+      return HttpResponse.json({ items, nextCursor: request.url.includes('cursor=') ? null : nextCursor, session: request.url.includes('cursor=') ? 'page-2-session' : '2026-11-08T12:00:00Z' });
     }),
   );
   return requests;
@@ -112,6 +114,25 @@ test('feed_laterPagesSendTheSessionTheFirstPageReturned', async () => {
   expect(requests[0].searchParams.get('cursor')).toBeNull();
   expect(requests[1].searchParams.get('session')).toBe('2026-11-08T12:00:00Z');
   expect(requests[1].searchParams.get('cursor')).toBe('c-1');
+});
+
+test('feed_videoLeavingTheWindow_releasesItsSource', async () => {
+  stubFeed([post(1), post(2), post(3), post(4), post(5), post(6)], 'more');
+  const paused: Element[] = [];
+  const loaded: Element[] = [];
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: HTMLMediaElement) { paused.push(this); });
+  vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(function (this: HTMLMediaElement) { loaded.push(this); });
+  const { container } = renderApp('/feed');
+  await waitForFeed();
+  const [first, second] = videos(container);
+
+  showPost(2);
+  await waitFor(() => expect(container.contains(first)).toBe(false));
+  for (const gone of [first, second]) {
+    expect(paused).toContain(gone);
+    expect(loaded).toContain(gone);
+    expect(gone.hasAttribute('src')).toBe(false);
+  }
 });
 
 test('startsMuted_speakerTogglesSoundForVisit', async () => {

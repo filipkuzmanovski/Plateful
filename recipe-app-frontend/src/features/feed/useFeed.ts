@@ -39,7 +39,8 @@ export function useFeed(startPostId?: string) {
       const rest = page.items.filter((p) => p.id !== startPostId);
       return { ...page, items: start ? [start, ...rest] : rest, unavailable: !!startPostId && !start };
     },
-    getNextPageParam: (last) => (last.nextCursor ? { cursor: last.nextCursor, session: last.session } : undefined),
+    // The session is the first page's: it is the one the visit is pinned to.
+    getNextPageParam: (last, all) => (last.nextCursor ? { cursor: last.nextCursor, session: all[0].session } : undefined),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
