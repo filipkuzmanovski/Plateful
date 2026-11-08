@@ -131,7 +131,7 @@ class AdminReportControllerTest {
 
     @Test
     void dismissPost_204_andAlreadyHandledIs409() throws Exception {
-        java.util.UUID postId = java.util.UUID.randomUUID();
+        UUID postId = UUID.randomUUID();
         mockMvc.perform(post("/api/admin/reports/posts/{id}/dismiss", postId).with(admin()))
                 .andExpect(status().isNoContent());
         verify(reportService).dismissPost(postId);

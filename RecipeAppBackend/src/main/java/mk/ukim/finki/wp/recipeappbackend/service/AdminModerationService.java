@@ -101,18 +101,19 @@ public class AdminModerationService {
                 trimmed,
                 author != null ? author.getEmail() : null,
                 author != null ? author.getId() : null,
-                adminId);
+                adminId,
+                comment.getPost() != null);
         commentRepository.delete(comment);
         events.publishEvent(event);
     }
 
-    /** What the email calls the comment's parent: the recipe title, the post caption or "your post". */
+    /** The recipe title, or the post caption (null when blank: the email then just says "a post"). */
     private static String parentTitle(RecipeComment comment) {
         if (comment.getPost() == null) {
             return comment.getRecipe().getTitle();
         }
         String caption = comment.getPost().getCaption();
-        return caption == null || caption.isBlank() ? "your post" : caption;
+        return caption == null || caption.isBlank() ? null : caption;
     }
 
     static String validReason(String reason) {

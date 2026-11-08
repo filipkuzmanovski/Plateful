@@ -1,9 +1,9 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
-import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.exception.InvalidReviewReasonException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
@@ -21,8 +21,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -160,7 +162,7 @@ class AdminModerationServiceTest {
 
         service.removeComment(adminId, commentId, "Rude");
 
-        var order = org.mockito.Mockito.inOrder(recipeRepository, commentRepository);
+        var order = inOrder(recipeRepository, commentRepository);
         order.verify(recipeRepository).findForReviewById(recipeId);
         order.verify(commentRepository).findForUpdateById(commentId);
         order.verify(commentRepository).delete(comment);
@@ -196,8 +198,10 @@ class AdminModerationServiceTest {
             when(recipeRepository.findForReviewById(recipeId)).thenReturn(Optional.of(comment.getRecipe()));
             when(repo.findForUpdateById(commentId)).thenReturn(Optional.of(comment));
 
-            new AdminModerationService(recipeRepository, postRepository, repo,
-                    new CommentParents(repo, recipeRepository, postRepository, mock(RecipeVisibility.class), mock(PostVisibility.class)), events).removeComment(adminId, commentId, "Rude");
+            CommentParents parents = new CommentParents(repo, recipeRepository, postRepository,
+                    mock(RecipeVisibility.class), mock(PostVisibility.class));
+            new AdminModerationService(recipeRepository, postRepository, repo, parents, events)
+                    .removeComment(adminId, commentId, "Rude");
 
             verify(repo).delete(comment);
             verify(events).publishEvent(any(CommentRemovedEvent.class));
@@ -241,7 +245,7 @@ class AdminModerationServiceTest {
 
         verify(postRepository).delete(post);
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
-        verify(publisher, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
+        verify(publisher, times(2)).publishEvent(captor.capture());
         assertThat(captor.getAllValues()).containsExactlyInAnyOrder(
                 new PostRemovedEvent(post.getId(), "Pasta night", "Spam", "al@example.test", authorId, adminId),
                 new PostFilesDeletedEvent("u/v.mp4", "u/p.jpg"));
@@ -281,11 +285,29 @@ class AdminModerationServiceTest {
 
     @Test
     void removePostComment_usesPostForEmailTitle() {
-        assertThat(removePostCommentWithCaption("Pasta night").recipeTitle()).isEqualTo("Pasta night");
+        CommentRemovedEvent event = removePostCommentWithCaption("Pasta night");
+
+        assertThat(event.onPost()).isTrue();
+        assertThat(event.recipeTitle()).isEqualTo("Pasta night");
     }
 
     @Test
-    void removePostComment_blankCaption_usesYourPost() {
-        assertThat(removePostCommentWithCaption("  ").recipeTitle()).isEqualTo("your post");
+    void removePostComment_blankCaption_saysAPost() {
+        CommentRemovedEvent event = removePostCommentWithCaption("  ");
+
+        assertThat(event.onPost()).isTrue();
+        assertThat(event.recipeTitle()).isNull();
+    }
+
+    @Test
+    void removeRecipeComment_isNotMarkedAsOnPost() {
+        RecipeComment comment = comment(recipe(author, RecipeStatus.APPROVED));
+        lockComment(comment);
+
+        service.removeComment(adminId, commentId, "Rude");
+
+        ArgumentCaptor<CommentRemovedEvent> captor = ArgumentCaptor.forClass(CommentRemovedEvent.class);
+        verify(publisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().onPost()).isFalse();
     }
 }

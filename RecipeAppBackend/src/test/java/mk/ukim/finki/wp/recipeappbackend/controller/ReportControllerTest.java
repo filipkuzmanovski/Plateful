@@ -205,7 +205,7 @@ class ReportControllerTest {
 
     @Test
     void mine_passesPostIdAndReturnsPostIds() throws Exception {
-        java.util.UUID postId = java.util.UUID.randomUUID();
+        UUID postId = UUID.randomUUID();
         when(reportService.mine(eq(USER_ID), isNull(), eq(postId), isNull()))
                 .thenReturn(new MyReportsDto(List.of(), List.of(), List.of(postId)));
 
