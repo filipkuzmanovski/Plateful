@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const state = vi.hoisted(() => ({
   progress: null as null | ((p: number) => void),
   isValid: true,
+  discarded: [] as unknown[],
   canEncode: true,
   throwOnExecute: false,
   outBytes: 100,
@@ -35,6 +36,7 @@ vi.mock('mediabunny', () => {
         state.initOptions = options;
         return {
           isValid: state.isValid,
+          discardedTracks: state.discarded,
           set onProgress(fn: (p: number) => void) { state.progress = fn; },
           execute: async () => {
             if (state.throwOnExecute) throw new Error('encode failed');
@@ -55,6 +57,7 @@ const clip = (bytes: number, type = 'video/quicktime', name = 'a.mov') =>
 beforeEach(() => {
   state.progress = null;
   state.isValid = true;
+  state.discarded = [];
   state.canEncode = true;
   state.throwOnExecute = false;
   state.outBytes = 100;
@@ -96,6 +99,11 @@ describe('shrinkVideo', () => {
     const seen: number[] = [];
     await shrinkVideo(clip(1000), (p) => seen.push(p));
     expect(seen).toEqual([40]);
+  });
+
+  it('returnsNullWhenATrackWouldBeDiscarded', async () => {
+    state.discarded = [{ reason: 'undecodable_source_codec' }];
+    expect(await shrinkVideo(clip(1000), () => {})).toBeNull();
   });
 
   it('returnsNullWhenConversionUnsupported', async () => {

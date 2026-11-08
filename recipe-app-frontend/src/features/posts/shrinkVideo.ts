@@ -51,7 +51,8 @@ export async function shrinkVideo(file: File, onProgress: (pct: number) => void)
 
     const output = new Output({ format: new Mp4OutputFormat(), target: new BufferTarget() });
     const conversion = await Conversion.init({ input, output, video, audio, copy: false, showWarnings: false });
-    if (!conversion.isValid) return null;
+    // A conversion that drops a track would silently lose audio or video: treat it as unsupported.
+    if (!conversion.isValid || conversion.discardedTracks.length > 0) return null;
     conversion.onProgress = (p) => onProgress(Math.min(100, Math.max(0, Math.round(p * 100))));
     await conversion.execute();
 
