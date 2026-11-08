@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { toast } from 'sonner';
 import { MFA_SETUP_MESSAGE, isAdminMfaSetupRequired, removeComment } from '@/api/admin';
 import { addComment, deleteComment, editComment, getComments } from '@/api/comments';
+import { addPostComment, getMyPostReactions, getPostComments } from '@/api/posts';
 import { deleteMyReaction, getMyReactions, putMyReaction } from '@/api/reactions';
 import { useAuth } from '@/auth/AuthProvider';
 import { ApiError } from '@/api/client';
@@ -13,7 +14,7 @@ import { Pagination } from '@/components/Pagination';
 import { ReasonDialog } from '@/features/admin/ReasonDialog';
 import { ReportButton } from '@/features/reports/ReportButton';
 import type { MyReports } from '@/api/reports';
-import type { CommentDisplay } from '@/lib/types';
+import type { CommentDisplay, ContentTarget } from '@/lib/types';
 
 const showError = (e: unknown) =>
   toast.error(e instanceof ApiError ? e.detail : 'Something went wrong');
@@ -46,17 +47,17 @@ function formatDate(iso: string | null) {
     : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-/** Query key for the signed-in user's reactions on one recipe's comments (commentId -> isLike). */
-const myReactionsKey = (recipeId: string, userId: string | undefined) => ['myReactions', recipeId, userId];
+/** Query key for the signed-in user's reactions on one recipe's or post's comments (commentId -> isLike). */
+const myReactionsKey = (target: ContentTarget, userId: string | undefined) => ['myReactions', target.kind, target.id, userId];
 
 function ReactionButtons({
   comment,
-  recipeId,
+  target,
   mine,
   loading,
 }: {
   comment: CommentDisplay;
-  recipeId: string;
+  target: ContentTarget;
   /** The user's saved reaction from the server: true = liked, false = disliked, null = none. */
   mine: boolean | null;
   loading: boolean;
@@ -64,7 +65,7 @@ function ReactionButtons({
   const { status, profile } = useAuth();
   const queryClient = useQueryClient();
   const setMine = (value: boolean | null) =>
-    queryClient.setQueryData<Record<string, boolean>>(myReactionsKey(recipeId, profile?.id), (old) => {
+    queryClient.setQueryData<Record<string, boolean>>(myReactionsKey(target, profile?.id), (old) => {
       const next = { ...old };
       if (value === null) delete next[comment.id];
       else next[comment.id] = value;
@@ -113,12 +114,14 @@ function ReactionButtons({
 }
 
 export function CommentsSection({
-  recipeId,
+  target,
   recipeOwnerId,
   reported,
   onVisibleIds,
 }: {
-  recipeId: string;
+  /** What the comments belong to; it picks the endpoints. */
+  target: ContentTarget;
+  /** The recipe's or post's author, who may delete others' comments on it. */
   recipeOwnerId: string | null;
   /** What the user already reported on this page (from /api/reports/mine), when known. */
   reported?: MyReports;
@@ -135,26 +138,29 @@ export function CommentsSection({
   const [reasonError, setReasonError] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
+  const isRecipe = target.kind === 'recipe';
   const query = useQuery({
-    queryKey: ['comments', recipeId, page],
-    queryFn: () => getComments(recipeId, page),
+    queryKey: ['comments', target.kind, target.id, page],
+    queryFn: () => (isRecipe ? getComments(target.id, page) : getPostComments(target.id, page)),
     placeholderData: keepPreviousData,
   });
   // Which comments the signed-in user already liked or disliked, so their thumbs stay highlighted
   // when they come back to this recipe.
   const myReactions = useQuery({
-    queryKey: myReactionsKey(recipeId, profile?.id),
-    queryFn: () => getMyReactions(recipeId),
+    queryKey: myReactionsKey(target, profile?.id),
+    queryFn: () => (isRecipe ? getMyReactions(target.id) : getMyPostReactions(target.id)),
     enabled: status === 'ready',
   });
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ['comments', recipeId] });
-    void queryClient.invalidateQueries({ queryKey: ['recipe', recipeId] });
+    void queryClient.invalidateQueries({ queryKey: ['comments', target.kind, target.id] });
+    // The count lives on the recipe, or on the post in the feed.
+    void queryClient.invalidateQueries({ queryKey: isRecipe ? ['recipe', target.id] : ['feed'] });
+    if (!isRecipe) void queryClient.invalidateQueries({ queryKey: ['post', target.id] });
   };
 
   const post = useMutation({
-    mutationFn: () => addComment(recipeId, draft),
+    mutationFn: () => (isRecipe ? addComment(target.id, draft) : addPostComment(target.id, draft)),
     onSuccess: () => { setDraft(''); setPage(0); invalidate(); },
     onError: showError,
   });
@@ -287,7 +293,7 @@ export function CommentsSection({
                   {!comment.hidden && (
                     <ReactionButtons
                       comment={comment}
-                      recipeId={recipeId}
+                      target={target}
                       mine={myReactions.data?.[comment.id] ?? null}
                       loading={myReactions.isLoading}
                     />

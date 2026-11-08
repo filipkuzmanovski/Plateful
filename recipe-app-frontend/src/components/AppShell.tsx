@@ -116,6 +116,7 @@ export default function AppShell() {
             <nav className="flex items-center gap-1 text-[15px] sm:gap-2">
               {/* Signed in (or half signed in), Browse is the wordmark's job on phones; signed out it stays. */}
               <NavLink to="/" end className={status === 'ready' || status === 'needs-mfa' ? wideOnly : navLink}>Browse</NavLink>
+              <NavLink to="/feed" className={navLink}>Feed</NavLink>
               {status === 'ready' && <NavLink to="/cook" className={navLink}>Cook</NavLink>}
               {status === 'ready' && (
                 <NavLink to="/recipes/new" className={(s) => `${wideOnly(s)} gap-1`}>

@@ -17,6 +17,7 @@ import CookPage from '@/features/ai/CookPage';
 import RecipeFormPage from '@/features/authoring/RecipeFormPage';
 import NewPostPage from '@/features/posts/NewPostPage';
 import EditPostPage from '@/features/posts/EditPostPage';
+import FeedPage from '@/features/feed/FeedPage';
 import CookbookPage from '@/features/cookbooks/CookbookPage';
 import NewCookbookPage from '@/features/cookbooks/NewCookbookPage';
 import MyProfilePage from '@/features/profile/MyProfilePage';
@@ -38,6 +39,8 @@ export default function AppRoutes() {
         <Route path="/cook" element={<ProtectedRoute key="cook"><CookPage /></ProtectedRoute>} />
         <Route path="/posts/new" element={<ProtectedRoute key="post-new"><NewPostPage /></ProtectedRoute>} />
         <Route path="/posts/:id/edit" element={<ProtectedRoute key="post-edit"><EditPostPage /></ProtectedRoute>} />
+        <Route path="/posts/:id" element={<FeedPage />} />
+        <Route path="/feed" element={<FeedPage />} />
         <Route path="/users/:id" element={<PublicProfilePage />} />
         <Route path="/cookbooks/new" element={<ProtectedRoute key="cookbook-new"><NewCookbookPage /></ProtectedRoute>} />
         <Route path="/cookbooks/:id" element={<ProtectedRoute key="cookbook"><CookbookPage /></ProtectedRoute>} />

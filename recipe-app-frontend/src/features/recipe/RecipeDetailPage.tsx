@@ -43,7 +43,7 @@ export default function RecipeDetailPage() {
   const query = useQuery({ queryKey: ['recipe', id], queryFn: () => getRecipe(id!), retry: false, enabled: !gone });
   const { status, profile, refreshProfile } = useAuth();
   const [commentIds, setCommentIds] = useState<string[] | null>(null);
-  const myReports = useMyReports(id!, commentIds);
+  const myReports = useMyReports({ kind: 'recipe', id: id! }, commentIds);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -208,7 +208,7 @@ export default function RecipeDetailPage() {
             </SectionHeading>
             <section aria-label="comments">
               <CommentsSection
-                recipeId={recipe.id}
+                target={{ kind: 'recipe', id: recipe.id }}
                 recipeOwnerId={recipe.user?.id ?? null}
                 reported={myReports.data}
                 onVisibleIds={setCommentIds}

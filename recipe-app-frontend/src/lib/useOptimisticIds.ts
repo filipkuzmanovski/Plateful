@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { useAuth } from '@/auth/AuthProvider';
+import { useSignInGate } from '@/auth/useSignInGate';
 
 /**
  * A signed-in user's set of recipe ids (saved, liked) with an optimistic toggle. A toggle on an id already in
@@ -27,13 +27,11 @@ export function useOptimisticIds({
   onOptimistic?: (id: string, nowOn: boolean) => void;
   onSettled?: () => void;
 }) {
-  const { status, profile } = useAuth();
+  const { profile } = useAuth();
   const queryClient = useQueryClient();
-  const navigate = useNavigate();
-  const location = useLocation();
+  const { signedIn, goToSignIn } = useSignInGate();
   const userId = profile?.id;
   const key = useMemo(() => [keyName, userId] as const, [keyName, userId]);
-  const signedIn = status === 'ready';
 
   const { data } = useQuery({ queryKey: key, queryFn: fetchIds, enabled: signedIn });
   const ids = useMemo(() => new Set(data ?? []), [data]);
@@ -48,12 +46,7 @@ export function useOptimisticIds({
   const toggle = useCallback(
     (id: string) => {
       if (!signedIn) {
-        const from = location.pathname + location.search;
-        // Half signed-in users go where the rest of the app sends them, not back to the password form.
-        if (status === 'needs-mfa') navigate('/verify-2fa', { state: { from } });
-        else if (status === 'needs-profile') navigate('/complete-profile');
-        else if (status === 'needs-preferences') navigate('/preferences/setup');
-        else navigate('/login', { state: { from } });
+        goToSignIn();
         return;
       }
       // Until the ids arrive an id already on would look off, so do nothing.
@@ -90,7 +83,7 @@ export function useOptimisticIds({
         }
       })();
     },
-    [signedIn, status, navigate, location.pathname, location.search, queryClient, key, add, remove, errorMessage, onOptimistic, onSettled],
+    [signedIn, goToSignIn, queryClient, key, add, remove, errorMessage, onOptimistic, onSettled],
   );
 
   return { isOn, isPending, toggle, ready: signedIn && data !== undefined, ids: data };
