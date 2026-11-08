@@ -5,14 +5,18 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A reported recipe or comment in the admin queue. {@code kind} is "recipe" or "comment"; {@code recipeId} is
- * the recipe itself for a recipe and the parent recipe for a comment; {@code text} is the title or the body;
+ * A reported recipe, comment or post in the admin queue. {@code kind} is "recipe", "comment" or "post";
+ * {@code recipeId} is the recipe itself for a recipe and the parent recipe for a recipe comment, null otherwise;
+ * {@code postId} is the post itself for a post and the parent post for a post comment, null otherwise;
+ * {@code text} is the title, the body or the caption; {@code posterUrl} is set for a post only;
  * {@code authorName} is null for an imported recipe. {@code reports} are the open ones, oldest first.
  */
 public record ReportedItemDto(String kind,
                               UUID id,
                               UUID recipeId,
+                              UUID postId,
                               String text,
+                              String posterUrl,
                               String authorName,
                               OffsetDateTime postedAt,
                               int openCount,

@@ -1,11 +1,13 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.exception.InvalidReviewReasonException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,6 +31,7 @@ class AdminModerationServiceTest {
 
     private RecipeRepository recipeRepository;
     private RecipeCommentRepository commentRepository;
+    private PostRepository postRepository;
     private ApplicationEventPublisher publisher;
     private AdminModerationService service;
 
@@ -44,11 +47,18 @@ class AdminModerationServiceTest {
     void setUp() {
         recipeRepository = mock(RecipeRepository.class);
         commentRepository = mock(RecipeCommentRepository.class);
+        postRepository = mock(PostRepository.class);
         publisher = mock(ApplicationEventPublisher.class);
-        service = new AdminModerationService(recipeRepository, commentRepository, publisher);
+        service = new AdminModerationService(recipeRepository, postRepository, commentRepository,
+                parents(), publisher);
 
         author = User.builder().id(authorId).firstName("Al").lastName("Author").email("al@example.test").build();
         commenter = User.builder().id(commenterId).firstName("Cy").lastName("Commenter").email("cy@example.test").build();
+    }
+
+    private CommentParents parents() {
+        return new CommentParents(commentRepository, recipeRepository, postRepository,
+                mock(RecipeVisibility.class), mock(PostVisibility.class));
     }
 
     private Recipe recipe(User owner, RecipeStatus status) {
@@ -186,7 +196,8 @@ class AdminModerationServiceTest {
             when(recipeRepository.findForReviewById(recipeId)).thenReturn(Optional.of(comment.getRecipe()));
             when(repo.findForUpdateById(commentId)).thenReturn(Optional.of(comment));
 
-            new AdminModerationService(recipeRepository, repo, events).removeComment(adminId, commentId, "Rude");
+            new AdminModerationService(recipeRepository, postRepository, repo,
+                    new CommentParents(repo, recipeRepository, postRepository, mock(RecipeVisibility.class), mock(PostVisibility.class)), events).removeComment(adminId, commentId, "Rude");
 
             verify(repo).delete(comment);
             verify(events).publishEvent(any(CommentRemovedEvent.class));
@@ -212,5 +223,69 @@ class AdminModerationServiceTest {
         }
 
         verifyNoInteractions(commentRepository, publisher);
+    }
+
+    // ---- remove post ---------------------------------------------------------------------------
+
+    private Post post(String caption) {
+        return Post.builder().id(UUID.randomUUID()).caption(caption).user(author)
+                .videoPath("u/v.mp4").videoPosterPath("u/p.jpg").build();
+    }
+
+    @Test
+    void removePost_deletesAndPublishesEmailAndFilesEvents() {
+        Post post = post("Pasta night");
+        when(postRepository.findForUpdateById(post.getId())).thenReturn(Optional.of(post));
+
+        service.removePost(adminId, post.getId(), "  Spam  ");
+
+        verify(postRepository).delete(post);
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(publisher, org.mockito.Mockito.times(2)).publishEvent(captor.capture());
+        assertThat(captor.getAllValues()).containsExactlyInAnyOrder(
+                new PostRemovedEvent(post.getId(), "Pasta night", "Spam", "al@example.test", authorId, adminId),
+                new PostFilesDeletedEvent("u/v.mp4", "u/p.jpg"));
+    }
+
+    @Test
+    void removePost_missing_is404() {
+        UUID id = UUID.randomUUID();
+        when(postRepository.findForUpdateById(id)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.removePost(adminId, id, "Spam")).isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(publisher);
+    }
+
+    @Test
+    void removePost_badReason_touchesNothing() {
+        assertThatThrownBy(() -> service.removePost(adminId, UUID.randomUUID(), " "))
+                .isInstanceOf(InvalidReviewReasonException.class);
+        verifyNoInteractions(postRepository, publisher);
+    }
+
+    private CommentRemovedEvent removePostCommentWithCaption(String caption) {
+        Post post = post(caption);
+        RecipeComment comment = RecipeComment.builder().id(commentId).post(post).user(commenter)
+                .body("Too salty for me").build();
+        when(commentRepository.findPostIdById(commentId)).thenReturn(Optional.of(post.getId()));
+        when(postRepository.findForUpdateById(post.getId())).thenReturn(Optional.of(post));
+        when(commentRepository.findForUpdateById(commentId)).thenReturn(Optional.of(comment));
+
+        service.removeComment(adminId, commentId, "Rude");
+
+        ArgumentCaptor<CommentRemovedEvent> captor = ArgumentCaptor.forClass(CommentRemovedEvent.class);
+        verify(publisher).publishEvent(captor.capture());
+        verify(commentRepository).delete(comment);
+        return captor.getValue();
+    }
+
+    @Test
+    void removePostComment_usesPostForEmailTitle() {
+        assertThat(removePostCommentWithCaption("Pasta night").recipeTitle()).isEqualTo("Pasta night");
+    }
+
+    @Test
+    void removePostComment_blankCaption_usesYourPost() {
+        assertThat(removePostCommentWithCaption("  ").recipeTitle()).isEqualTo("your post");
     }
 }

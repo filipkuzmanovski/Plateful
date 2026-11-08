@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.mail;
 
+import mk.ukim.finki.wp.recipeappbackend.service.PostRemovedEvent;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
@@ -98,5 +99,30 @@ class RemovalEmailListenerTest {
             logger.detachAppender(logs);
             logger.setAdditive(additive);
         }
+    }
+
+    @Test
+    void postRemoved_sendsReasonToAuthor() {
+        listener.onPostRemoved(new PostRemovedEvent(targetId, "Pasta night", "Spam", "author@example.com", authorId, adminId));
+
+        ReviewEmails.Email expected = RemovalEmails.postRemoved("Pasta night", "Spam");
+        verify(sender).send("author@example.com", expected.subject(), expected.body());
+        assertThat(expected.body()).contains("Reason: Spam").contains("Pasta night");
+    }
+
+    @Test
+    void postRemoved_blankCaption_saysYourPost() {
+        ReviewEmails.Email email = RemovalEmails.postRemoved(" ", "Spam");
+
+        assertThat(email.subject()).isEqualTo("Your post was removed from Plateful");
+        assertThat(email.body()).startsWith("Your post was removed from Plateful by an admin.");
+    }
+
+    @Test
+    void postRemoved_skipsAuthorlessAndSelfRemoval() {
+        listener.onPostRemoved(new PostRemovedEvent(targetId, "x", "Spam", null, null, adminId));
+        listener.onPostRemoved(new PostRemovedEvent(targetId, "x", "Spam", "admin@example.com", adminId, adminId));
+
+        verify(sender, never()).send(anyString(), anyString(), anyString());
     }
 }

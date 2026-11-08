@@ -1,6 +1,7 @@
 package mk.ukim.finki.wp.recipeappbackend.mail;
 
 import mk.ukim.finki.wp.recipeappbackend.service.CommentRemovedEvent;
+import mk.ukim.finki.wp.recipeappbackend.service.PostRemovedEvent;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeRemovedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,6 +54,20 @@ public class RemovalEmailListener {
             sender.send(event.authorEmail(), email.subject(), email.body());
         } catch (Exception e) {
             log.warn("Could not send the removal email for comment {}", event.commentId(), e);
+        }
+    }
+
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onPostRemoved(PostRemovedEvent event) {
+        try {
+            if (skip(event.authorEmail(), event.authorId(), event.adminId())) {
+                return;
+            }
+            ReviewEmails.Email email = RemovalEmails.postRemoved(event.caption(), event.reason());
+            sender.send(event.authorEmail(), email.subject(), email.body());
+        } catch (Exception e) {
+            log.warn("Could not send the removal email for post {}", event.postId(), e);
         }
     }
 

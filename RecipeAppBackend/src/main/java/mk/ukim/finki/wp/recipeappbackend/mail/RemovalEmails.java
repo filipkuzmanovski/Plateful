@@ -20,6 +20,22 @@ final class RemovalEmails {
                         + ReviewEmails.SIGN_OFF);
     }
 
+    /** A blank caption reads as "your post". */
+    static ReviewEmails.Email postRemoved(String caption, String reason) {
+        boolean named = caption != null && !caption.isBlank();
+        return new ReviewEmails.Email(
+                named ? "Your post \"" + ReviewEmails.withoutLineBreaks(excerpt(caption)) + "\" was removed from Plateful"
+                        : "Your post was removed from Plateful",
+                (named ? "Your post \"" + excerpt(caption) + "\"" : "Your post")
+                        + " was removed from Plateful by an admin.\n"
+                        + "\n"
+                        + "Reason: " + reason + "\n"
+                        + "\n"
+                        + "If you think this was a mistake, reply to this email.\n"
+                        + "\n"
+                        + ReviewEmails.SIGN_OFF);
+    }
+
     static ReviewEmails.Email commentRemoved(String recipeTitle, String reason, String commentText) {
         return new ReviewEmails.Email(
                 "Your comment on \"" + ReviewEmails.withoutLineBreaks(recipeTitle) + "\" was removed",

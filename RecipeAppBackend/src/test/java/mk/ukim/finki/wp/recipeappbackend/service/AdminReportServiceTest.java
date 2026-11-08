@@ -9,6 +9,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.ContentReportRepository;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
+import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +44,7 @@ class AdminReportServiceTest {
     private ContentReportRepository reports;
     private RecipeRepository recipes;
     private RecipeCommentRepository comments;
+    private PostRepository posts;
     private AdminReportService service;
 
     private final UUID recipeId = UUID.randomUUID();
@@ -54,7 +58,10 @@ class AdminReportServiceTest {
         reports = mock(ContentReportRepository.class);
         recipes = mock(RecipeRepository.class);
         comments = mock(RecipeCommentRepository.class);
-        service = new AdminReportService(reports, recipes, comments);
+        posts = mock(PostRepository.class);
+        service = new AdminReportService(reports, recipes, posts, comments,
+                new CommentParents(comments, recipes, posts, mock(RecipeVisibility.class), mock(PostVisibility.class)),
+                new RecipeVideoPaths("https://x/recipe-videos"));
     }
 
     private static ContentReportRepository.QueueRow row(String kind, UUID id, long count) {
@@ -267,5 +274,101 @@ class AdminReportServiceTest {
         var order = inOrder(recipes, reports);
         order.verify(recipes).findForReviewById(recipeId);
         order.verify(reports).dismissOpenForRecipe(recipeId);
+    }
+
+    // ---- posts ----
+
+    private final UUID postId = UUID.randomUUID();
+
+    @Test
+    void queue_includesPostWithPosterAndCaption() {
+        when(reports.findQueue(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(row("post", postId, 2))));
+        Post post = Post.builder().id(postId).caption("Pasta night").videoPosterPath("u/p.jpg").user(user("Pa", "Poster"))
+                .createdAt(t0).hiddenAt(t0.plusHours(1)).build();
+        when(posts.findWithAuthorByIdIn(List.of(postId))).thenReturn(List.of(post));
+        when(reports.findOpenForPosts(List.of(postId))).thenReturn(List.of(
+                ContentReport.builder().id(UUID.randomUUID()).reporterId(reporterId).postId(postId)
+                        .reason(ReportReason.SPAM).note("ad").createdAt(t0).build()));
+
+        ReportedItemDto item = service.queue(PageRequest.of(0, 20)).getContent().get(0);
+
+        assertThat(item.kind()).isEqualTo("post");
+        assertThat(item.id()).isEqualTo(postId);
+        assertThat(item.postId()).isEqualTo(postId);
+        assertThat(item.recipeId()).isNull();
+        assertThat(item.text()).isEqualTo("Pasta night");
+        assertThat(item.posterUrl()).isEqualTo("https://x/recipe-videos/u/p.jpg");
+        assertThat(item.authorName()).isEqualTo("Pa Poster");
+        assertThat(item.hidden()).isTrue();
+        assertThat(item.openCount()).isEqualTo(2);
+        assertThat(item.reports()).extracting("reason", "note").containsExactly(tuple("spam", "ad"));
+    }
+
+    @Test
+    void queue_postComment_carriesPostId() {
+        when(reports.findQueue(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(row("comment", commentId, 1))));
+        Post parent = Post.builder().id(postId).caption("Pasta night").build();
+        when(comments.findWithAuthorByIdIn(any())).thenReturn(List.of(RecipeComment.builder().id(commentId)
+                .post(parent).user(user("Cy", "C")).body("x").build()));
+
+        ReportedItemDto item = service.queue(PageRequest.of(0, 20)).getContent().get(0);
+
+        assertThat(item.kind()).isEqualTo("comment");
+        assertThat(item.postId()).isEqualTo(postId);
+        assertThat(item.recipeId()).isNull();
+        assertThat(item.posterUrl()).isNull();
+    }
+
+    @Test
+    void dismissPost_clearsHidden() {
+        Post post = Post.builder().id(postId).hiddenAt(t0).build();
+        when(posts.findForUpdateById(postId)).thenReturn(Optional.of(post));
+        when(reports.dismissOpenForPost(postId)).thenReturn(2);
+
+        service.dismissPost(postId);
+
+        assertThat(post.getHiddenAt()).isNull();
+        var order = inOrder(posts, reports);
+        order.verify(posts).findForUpdateById(postId);
+        order.verify(reports).dismissOpenForPost(postId);
+    }
+
+    @Test
+    void dismissPost_twice_isAlreadyHandled() {
+        Post post = Post.builder().id(postId).hiddenAt(t0).build();
+        when(posts.findForUpdateById(postId)).thenReturn(Optional.of(post));
+        when(reports.dismissOpenForPost(postId)).thenReturn(0);
+
+        assertThatThrownBy(() -> service.dismissPost(postId))
+                .isInstanceOfSatisfying(ReportException.class, e -> {
+                    assertThat(e.getStatus().value()).isEqualTo(409);
+                    assertThat(e.getCode()).isEqualTo("already_handled");
+                });
+        assertThat(post.getHiddenAt()).isEqualTo(t0);
+    }
+
+    @Test
+    void dismissPost_missing_is404() {
+        when(posts.findForUpdateById(postId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.dismissPost(postId)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void dismissComment_onAPost_locksThePostFirst() {
+        Post parent = Post.builder().id(postId).build();
+        RecipeComment comment = RecipeComment.builder().id(commentId).post(parent).hiddenAt(t0).build();
+        when(comments.findPostIdById(commentId)).thenReturn(Optional.of(postId));
+        when(posts.findForUpdateById(postId)).thenReturn(Optional.of(parent));
+        when(comments.findForUpdateById(commentId)).thenReturn(Optional.of(comment));
+        when(reports.dismissOpenForComment(commentId)).thenReturn(1);
+
+        service.dismissComment(commentId);
+
+        assertThat(comment.getHiddenAt()).isNull();
+        var order = inOrder(posts, comments, reports);
+        order.verify(posts).findForUpdateById(postId);
+        order.verify(comments).findForUpdateById(commentId);
+        order.verify(reports).dismissOpenForComment(commentId);
     }
 }
