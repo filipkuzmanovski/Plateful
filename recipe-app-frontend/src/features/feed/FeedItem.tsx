@@ -34,13 +34,18 @@ export function FeedItem({
   const active = role === 'active';
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // When the video leaves the page, release its source: a bare unmount can leave the download running until GC.
+  // Deferred and checked against the DOM because StrictMode runs this cleanup on an element that stays mounted,
+  // and React would never put the src back.
   const attachVideo = useCallback((el: HTMLVideoElement | null) => {
     videoRef.current = el;
     if (!el) return;
     return () => {
-      el.pause();
-      el.removeAttribute('src');
-      el.load();
+      queueMicrotask(() => {
+        if (el.isConnected) return;
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      });
     };
   }, []);
   const [playing, setPlaying] = useState(false);

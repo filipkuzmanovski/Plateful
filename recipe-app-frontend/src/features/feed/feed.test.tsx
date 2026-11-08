@@ -2,7 +2,13 @@ import { http, HttpResponse } from 'msw';
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/server';
-import { renderApp } from '@/test/utils';
+import { newTestQueryClient, renderApp } from '@/test/utils';
+import { StrictMode } from 'react';
+import { render } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider } from '@/auth/AuthProvider';
+import AppRoutes from '@/AppRoutes';
 import { commentFixture, pageOf, postFixture, profileFixture } from '@/test/fixtures';
 import { expectNoEmoji } from '@/test/noEmoji';
 import type { Post } from '@/api/posts';
@@ -54,8 +60,9 @@ beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'load').mockImplementation(() => {});
   server.use(http.get(`${BASE}/api/users/me`, () => HttpResponse.json(profileFixture)));
 });
-afterEach(() => {
-  cleanup(); // unmounting pauses videos, so it must happen while the media stubs are still in place
+afterEach(async () => {
+  cleanup(); // unmounting pauses videos (in a microtask), so it must happen while the media stubs are still in place
+  await Promise.resolve();
   vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -128,11 +135,33 @@ test('feed_videoLeavingTheWindow_releasesItsSource', async () => {
 
   showPost(2);
   await waitFor(() => expect(container.contains(first)).toBe(false));
+  await act(async () => { await Promise.resolve(); }); // the release runs in a microtask
   for (const gone of [first, second]) {
     expect(paused).toContain(gone);
     expect(loaded).toContain(gone);
     expect(gone.hasAttribute('src')).toBe(false);
   }
+});
+
+test('feed_inStrictMode_activeVideoKeepsItsSource', async () => {
+  stubFeed([post(1), post(2), post(3)]);
+  const { container } = render(
+    <StrictMode>
+      <QueryClientProvider client={newTestQueryClient()}>
+        <AuthProvider>
+          <MemoryRouter initialEntries={['/feed']}>
+            <AppRoutes />
+          </MemoryRouter>
+        </AuthProvider>
+      </QueryClientProvider>
+    </StrictMode>,
+  );
+  await waitForFeed();
+  await act(async () => { await Promise.resolve(); });
+  const [active, next] = videos(container);
+  // StrictMode's extra ref setup and cleanup must not strip the source of an element that stays mounted.
+  expect(active).toHaveAttribute('src', 'http://media.test/v1.mp4');
+  expect(next).toHaveAttribute('src', 'http://media.test/v2.mp4');
 });
 
 test('startsMuted_speakerTogglesSoundForVisit', async () => {
