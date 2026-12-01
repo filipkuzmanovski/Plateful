@@ -2,6 +2,7 @@ package mk.ukim.finki.wp.recipeappbackend.storage;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
@@ -30,9 +31,12 @@ public class PostFileDeleter {
     @Autowired
     public PostFileDeleter(@Value("${app.storage.supabase-url}") String supabaseUrl,
                            @Value("${app.storage.service-role-key:}") String serviceRoleKey,
-                           RestClient.Builder builder) {
+                           ObjectProvider<RestClient.Builder> builders) {
+        // The project has no auto-configured RestClient.Builder (no spring-boot-restclient on the
+        // classpath), so a plain one is the fallback, as in AiConfig.
         // This runs on the shared @Async executor: a stuck storage call must not hold a thread for long.
-        this(supabaseUrl, serviceRoleKey, builder.requestFactory(withTimeouts()), true);
+        this(supabaseUrl, serviceRoleKey,
+                builders.getIfAvailable(RestClient::builder).requestFactory(withTimeouts()), true);
     }
 
     /** For tests, which bind their own request factory to the builder. */
