@@ -2,7 +2,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, ClipboardCheck, LogOut, Plus, UserRound } from 'lucide-react';
+import { ChevronDown, Clapperboard, ClipboardCheck, LogOut, Plus, UserRound, Video } from 'lucide-react';
 import { getReportCount } from '@/api/admin';
 import { useAuth } from '@/auth/AuthProvider';
 import { IdleSessionGuard } from '@/auth/IdleSessionGuard';
@@ -116,11 +116,18 @@ export default function AppShell() {
             <nav className="flex items-center gap-1 text-[15px] sm:gap-2">
               {/* Signed in (or half signed in), Browse is the wordmark's job on phones; signed out it stays. */}
               <NavLink to="/" end className={status === 'ready' || status === 'needs-mfa' ? wideOnly : navLink}>Browse</NavLink>
+              <NavLink to="/feed" className={navLink}>Feed</NavLink>
               {status === 'ready' && <NavLink to="/cook" className={navLink}>Cook</NavLink>}
               {status === 'ready' && (
                 <NavLink to="/recipes/new" className={(s) => `${wideOnly(s)} gap-1`}>
                   <Plus aria-hidden="true" className="size-4" />
                   New recipe
+                </NavLink>
+              )}
+              {status === 'ready' && (
+                <NavLink to="/posts/new" className={(s) => `${wideOnly(s)} gap-1`}>
+                  <Video aria-hidden="true" className="size-4" />
+                  Post
                 </NavLink>
               )}
               {status === 'ready' && profile?.isAdmin && <ReportsLink />}
@@ -149,6 +156,10 @@ export default function AppShell() {
                       data-testid="user-menu"
                       className="absolute right-0 z-40 mt-2 w-56 origin-top-right rounded-card border border-rule bg-surface p-1.5 text-left shadow-float"
                     >
+                      <Link to="/feed" onClick={() => setMenuOpen(false)} className={`${menuItem} md:hidden`}>
+                        <Clapperboard aria-hidden="true" className="size-4 text-ink-soft" />
+                        Feed
+                      </Link>
                       <Link
                         to="/recipes/new"
                         onClick={() => setMenuOpen(false)}
@@ -156,6 +167,14 @@ export default function AppShell() {
                       >
                         <Plus aria-hidden="true" className="size-4 text-ink-soft" />
                         New recipe
+                      </Link>
+                      <Link
+                        to="/posts/new"
+                        onClick={() => setMenuOpen(false)}
+                        className={`${menuItem} md:hidden`}
+                      >
+                        <Video aria-hidden="true" className="size-4 text-ink-soft" />
+                        Post
                       </Link>
                       {profile.isAdmin && <ReportsMenuItem onNavigate={() => setMenuOpen(false)} />}
                       <Link to="/me" onClick={() => setMenuOpen(false)} className={menuItem}>

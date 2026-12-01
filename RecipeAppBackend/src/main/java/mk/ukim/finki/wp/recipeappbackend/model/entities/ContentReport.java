@@ -19,8 +19,8 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
- * Maps to public.content_reports (V15): one person's report of one recipe or one comment (exactly one of
- * the two ids is set). Ids are plain columns: the rows are counted and listed, never navigated.
+ * Maps to public.content_reports (V15): one person's report of one recipe, comment or post (exactly one of
+ * the three ids is set). Ids are plain columns: the rows are counted and listed, never navigated.
  * A report starts {@link #OPEN}; an admin's dismissal makes it {@link #DISMISSED}. It still counts toward
  * "already reported" then, but no longer toward hiding.
  */
@@ -49,6 +49,9 @@ public class ContentReport {
 
     @Column(name = "comment_id")
     private UUID commentId;
+
+    @Column(name = "post_id")
+    private UUID postId;
 
     @Convert(converter = ReportReason.TextConverter.class)
     @Column(name = "reason", nullable = false)

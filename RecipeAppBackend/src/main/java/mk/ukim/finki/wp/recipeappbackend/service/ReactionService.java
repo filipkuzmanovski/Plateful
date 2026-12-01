@@ -27,13 +27,16 @@ public class ReactionService {
     private final CommentReactionRepository reactionRepository;
     private final RecipeCommentRepository commentRepository;
     private final RecipeVisibility visibility;
+    private final CommentParents parents;
 
     public ReactionService(CommentReactionRepository reactionRepository,
                            RecipeCommentRepository commentRepository,
-                           RecipeVisibility visibility) {
+                           RecipeVisibility visibility,
+                           CommentParents parents) {
         this.reactionRepository = reactionRepository;
         this.commentRepository = commentRepository;
         this.visibility = visibility;
+        this.parents = parents;
     }
 
     /**
@@ -44,7 +47,7 @@ public class ReactionService {
     @Transactional
     public void react(UUID userId, UUID commentId, CommentReactionCreateDto dto) {
         RecipeComment comment = findComment(commentId);
-        visibility.requireApprovedForInteraction(comment.getRecipe(), userId);
+        parents.requireInteractable(comment, userId);
         if (comment.getHiddenAt() != null) {
             throw new ForbiddenOperationException("A hidden comment can't take reactions");
         }
@@ -54,7 +57,7 @@ public class ReactionService {
     /** Un-react (clicking the same button again in the UI). */
     @Transactional
     public void removeMyReaction(UUID userId, UUID commentId) {
-        visibility.requireApprovedForInteraction(findComment(commentId).getRecipe(), userId);
+        parents.requireInteractable(findComment(commentId), userId);
         reactionRepository.deleteByCommentIdAndUserId(commentId, userId);
     }
 
@@ -62,7 +65,7 @@ public class ReactionService {
     @Transactional(readOnly = true)
     public Page<CommentReactionDisplayDto> getForComment(UUID viewerId, UUID commentId, Pageable pageable) {
         RecipeComment comment = findComment(commentId);
-        visibility.requireVisible(comment.getRecipe(), viewerId);
+        parents.requireVisible(comment, viewerId);
         if (comment.getHiddenAt() != null && !isCommentAuthor(comment, viewerId) && !visibility.isAdmin(viewerId)) {
             throw new ResourceNotFoundException("Comment", commentId);
         }

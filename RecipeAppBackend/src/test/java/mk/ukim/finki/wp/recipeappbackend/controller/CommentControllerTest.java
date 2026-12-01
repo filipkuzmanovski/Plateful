@@ -204,4 +204,32 @@ class CommentControllerTest {
 
         verify(commentService, never()).getMyReactions(any(), any());
     }
+
+    @Test
+    void postComments_signedOut_canList_cannotAdd() throws Exception {
+        UUID postId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+        when(commentService.getForPost(isNull(), eq(postId), any()))
+                .thenReturn(new PageImpl<>(List.of(sampleComment("Nice clip"))));
+
+        mockMvc.perform(get("/api/posts/" + postId + "/comments"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].body").value("Nice clip"));
+        mockMvc.perform(get("/api/posts/" + postId + "/comments/reactions/me"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/posts/" + postId + "/comments")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"body\":\"Nice\"}"))
+                .andExpect(status().isUnauthorized());
+
+        when(commentService.addToPost(eq(USER_ID), eq(postId), any())).thenReturn(sampleComment("Nice"));
+        mockMvc.perform(post("/api/posts/" + postId + "/comments")
+                        .with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"body\":\"Nice\"}"))
+                .andExpect(status().isCreated());
+        when(commentService.getMyReactionsForPost(USER_ID, postId)).thenReturn(Map.of(COMMENT_ID, false));
+        mockMvc.perform(get("/api/posts/" + postId + "/comments/reactions/me").with(authed()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$['" + COMMENT_ID + "']").value(false));
+    }
 }

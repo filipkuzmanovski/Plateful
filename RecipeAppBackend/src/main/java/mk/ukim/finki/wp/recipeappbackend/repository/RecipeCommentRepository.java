@@ -2,6 +2,7 @@ package mk.ukim.finki.wp.recipeappbackend.repository;
 
 import jakarta.persistence.LockModeType;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
+import mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.RecipeCommentCount;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -41,6 +42,24 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
                                             @Param("viewerId") UUID viewerId,
                                             Pageable pageable);
 
+    // Post comments, same two lists as for recipes.
+    @EntityGraph(attributePaths = "user")
+    Page<RecipeComment> findByPostIdOrderByCreatedAtDesc(UUID postId, Pageable pageable);
+
+    @EntityGraph(attributePaths = "user")
+    @Query(value = """
+            SELECT c FROM RecipeComment c
+            WHERE c.post.id = :postId AND (c.hiddenAt IS NULL OR c.user.id = :viewerId)
+            ORDER BY c.createdAt DESC
+            """,
+            countQuery = """
+            SELECT COUNT(c) FROM RecipeComment c
+            WHERE c.post.id = :postId AND (c.hiddenAt IS NULL OR c.user.id = :viewerId)
+            """)
+    Page<RecipeComment> findShownByPostId(@Param("postId") UUID postId,
+                                          @Param("viewerId") UUID viewerId,
+                                          Pageable pageable);
+
     // Row lock for writes that must not race each other on one comment: reports (hiding), edits and,
     // later, dismissals. Callers that also lock the recipe take the recipe lock FIRST (see ReportService).
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -50,6 +69,10 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
     // is not answered from a stale copy in the persistence context.
     @Query("SELECT c.recipe.id FROM RecipeComment c WHERE c.id = :id")
     Optional<UUID> findRecipeIdById(@Param("id") UUID id);
+
+    // The post counterpart of findRecipeIdById: empty when the comment is missing or sits on a recipe.
+    @Query("SELECT c.post.id FROM RecipeComment c WHERE c.id = :id")
+    Optional<UUID> findPostIdById(@Param("id") UUID id);
 
     // the admin reports queue: the page's comments with their authors in one query
     @Query("SELECT c FROM RecipeComment c LEFT JOIN FETCH c.user WHERE c.id IN :ids")
@@ -69,4 +92,14 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
             GROUP BY c.recipe.id
             """)
     List<RecipeCommentCount> findCommentCounts(@Param("recipeIds") Collection<UUID> recipeIds);
+
+    // Comments shown on a page of posts, in one query. Hidden comments do not count; posts with none do not
+    // appear, so treat missing as 0.
+    @Query("""
+            SELECT new mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount(c.post.id, COUNT(c))
+            FROM RecipeComment c
+            WHERE c.post.id IN :postIds AND c.hiddenAt IS NULL
+            GROUP BY c.post.id
+            """)
+    List<PostCount> countLiveByPostIds(@Param("postIds") Collection<UUID> postIds);
 }

@@ -4,12 +4,14 @@ import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeCommentCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeCommentDisplayDto;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.CommentReactionSummary;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.MyCommentReaction;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
@@ -40,19 +42,28 @@ public class CommentService {
     private final RecipeCommentRepository commentRepository;
     private final CommentReactionRepository reactionRepository;
     private final RecipeRepository recipeRepository;
+    private final PostRepository postRepository;
     private final UserRepository userRepository;
     private final RecipeVisibility visibility;
+    private final PostVisibility postVisibility;
+    private final CommentParents parents;
 
     public CommentService(RecipeCommentRepository commentRepository,
                           CommentReactionRepository reactionRepository,
                           RecipeRepository recipeRepository,
+                          PostRepository postRepository,
                           UserRepository userRepository,
-                          RecipeVisibility visibility) {
+                          RecipeVisibility visibility,
+                          PostVisibility postVisibility,
+                          CommentParents parents) {
         this.commentRepository = commentRepository;
         this.reactionRepository = reactionRepository;
         this.recipeRepository = recipeRepository;
+        this.postRepository = postRepository;
         this.userRepository = userRepository;
         this.visibility = visibility;
+        this.postVisibility = postVisibility;
+        this.parents = parents;
     }
 
     @Transactional
@@ -66,13 +77,24 @@ public class CommentService {
         return RecipeCommentDisplayDto.fromEntity(saved, 0, 0); // brand new: no reactions yet
     }
 
+    @Transactional
+    public RecipeCommentDisplayDto addToPost(UUID userId, UUID postId, RecipeCommentCreateDto dto) {
+        Post post = postRepository.findById(postId)
+                .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
+        postVisibility.requireLiveForInteraction(post, userId);
+        User author = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User", userId));
+        RecipeComment saved = commentRepository.save(dto.toEntity(post, author));
+        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0);
+    }
+
     /** Author-only. */
     @Transactional
     public RecipeCommentDisplayDto edit(UUID userId, UUID commentId, RecipeCommentCreateDto dto) {
         // Row lock: a report hiding this comment must not be overwritten by the edit's write, or the reverse.
         RecipeComment comment = commentRepository.findForUpdateById(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
-        visibility.requireApprovedForInteraction(comment.getRecipe(), userId);
+        parents.requireInteractable(comment, userId);
         if (!comment.getUser().getId().equals(userId)) {
             throw new ForbiddenOperationException("Only the author can edit a comment");
         }
@@ -95,15 +117,15 @@ public class CommentService {
     public void delete(UUID userId, UUID commentId) {
         RecipeComment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
-        visibility.requireApprovedForInteraction(comment.getRecipe(), userId);
+        parents.requireInteractable(comment, userId);
 
         boolean isAuthor = comment.getUser().getId().equals(userId);
-        User recipeOwner = comment.getRecipe().getUser();
-        boolean isRecipeOwner = recipeOwner != null && recipeOwner.getId().equals(userId);
+        User owner = parents.ownerOf(comment);
+        boolean isOwner = owner != null && owner.getId().equals(userId);
 
-        if (!isAuthor && !isRecipeOwner) {
+        if (!isAuthor && !isOwner) {
             throw new ForbiddenOperationException(
-                    "Only the comment's author or the recipe's owner can delete it");
+                    "Only the comment's author or the owner of what it sits on can delete it");
         }
         commentRepository.delete(comment);
     }
@@ -121,6 +143,10 @@ public class CommentService {
                 ? commentRepository.findByRecipeIdOrderByCreatedAtDesc(recipeId, pageable)
                 : commentRepository.findShownByRecipeId(recipeId, viewerId, pageable);
 
+        return withCounts(page);
+    }
+
+    private Page<RecipeCommentDisplayDto> withCounts(Page<RecipeComment> page) {
         List<UUID> ids = page.getContent().stream().map(RecipeComment::getId).toList();
         Map<UUID, CommentReactionSummary> summaries = ids.isEmpty() ? Map.of()
                 : reactionRepository.findReactionSummaries(ids).stream()
@@ -135,6 +161,24 @@ public class CommentService {
         });
     }
 
+    /** Same as {@link #getForRecipe}, for a post's comments. */
+    @Transactional(readOnly = true)
+    public Page<RecipeCommentDisplayDto> getForPost(UUID viewerId, UUID postId, Pageable pageable) {
+        requireVisiblePost(viewerId, postId);
+        Page<RecipeComment> page = visibility.isAdmin(viewerId)
+                ? commentRepository.findByPostIdOrderByCreatedAtDesc(postId, pageable)
+                : commentRepository.findShownByPostId(postId, viewerId, pageable);
+        return withCounts(page);
+    }
+
+    /** Comment id to isLike for the current user's reactions on a post's comments. */
+    @Transactional(readOnly = true)
+    public Map<UUID, Boolean> getMyReactionsForPost(UUID userId, UUID postId) {
+        requireVisiblePost(userId, postId);
+        return reactionRepository.findMyReactionsForPost(postId, userId).stream()
+                .collect(Collectors.toMap(MyCommentReaction::commentId, MyCommentReaction::isLike));
+    }
+
     /**
      * The current user's reactions on this recipe's comments, as
      * commentId -> isLike. Comments they haven't reacted to are absent.
@@ -144,6 +188,12 @@ public class CommentService {
         requireVisibleRecipe(userId, recipeId);
         return reactionRepository.findMyReactionsForRecipe(recipeId, userId).stream()
                 .collect(Collectors.toMap(MyCommentReaction::commentId, MyCommentReaction::isLike));
+    }
+
+    private void requireVisiblePost(UUID viewerId, UUID postId) {
+        Post post = postRepository.findById(postId)
+                .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
+        postVisibility.requireVisible(post, viewerId);
     }
 
     private void requireVisibleRecipe(UUID viewerId, UUID recipeId) {

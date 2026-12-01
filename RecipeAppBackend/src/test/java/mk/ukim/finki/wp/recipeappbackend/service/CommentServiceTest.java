@@ -6,10 +6,13 @@ import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.CommentReactionCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeCommentCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeCommentDisplayDto;
+import mk.ukim.finki.wp.recipeappbackend.exception.PostUnavailableException;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
@@ -47,6 +50,7 @@ class CommentServiceTest {
     private RecipeCommentRepository commentRepository;
     private CommentReactionRepository reactionRepository;
     private RecipeVisibility visibility;
+    private PostRepository postRepository;
     private CommentService commentService;
     private ReactionService reactionService;
 
@@ -62,9 +66,15 @@ class CommentServiceTest {
         visibility = mock(RecipeVisibility.class); // recipe visibility is RecipeVisibilityTest's job
         when(visibility.isAdmin(adminId)).thenReturn(true);
 
+        postRepository = mock(PostRepository.class);
+        PostVisibility postVisibility = new PostVisibility(visibility);
+        CommentParents parents = new CommentParents(commentRepository, recipeRepository, postRepository,
+                visibility, postVisibility);
+        UserRepository userRepository = mock(UserRepository.class);
+        when(userRepository.findById(any())).thenAnswer(inv -> Optional.of(User.builder().id(inv.getArgument(0)).build()));
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
-                mock(UserRepository.class), visibility);
-        reactionService = new ReactionService(reactionRepository, commentRepository, visibility);
+                postRepository, userRepository, visibility, postVisibility, parents);
+        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents);
 
         recipe = Recipe.builder().id(UUID.randomUUID()).title("Soup").status(RecipeStatus.APPROVED)
                 .everApproved(true).user(User.builder().id(recipeAuthorId).build()).build();
@@ -187,5 +197,144 @@ class CommentServiceTest {
         commentService.delete(commenterId, hidden.getId());
 
         verify(commentRepository).delete(hidden);
+    }
+
+    // ---- post comments ----
+
+    private Post post(OffsetDateTime hiddenAt) {
+        Post p = Post.builder().id(UUID.randomUUID()).user(User.builder().id(recipeAuthorId).build())
+                .hiddenAt(hiddenAt).build();
+        when(postRepository.findById(p.getId())).thenReturn(Optional.of(p));
+        return p;
+    }
+
+    private RecipeComment postComment(Post post, OffsetDateTime hiddenAt) {
+        RecipeComment c = RecipeComment.builder()
+                .id(UUID.randomUUID())
+                .post(post)
+                .user(User.builder().id(commenterId).firstName("Ana").lastName("B").build())
+                .body("Nice clip")
+                .hiddenAt(hiddenAt)
+                .build();
+        when(commentRepository.findById(c.getId())).thenReturn(Optional.of(c));
+        when(commentRepository.findForUpdateById(c.getId())).thenReturn(Optional.of(c));
+        return c;
+    }
+
+    @Test
+    void addToPost_livePost_saves() {
+        Post live = post(null);
+
+        RecipeCommentDisplayDto dto = commentService.addToPost(strangerId, live.getId(), new RecipeCommentCreateDto("Yum"));
+
+        assertThat(dto.body()).isEqualTo("Yum");
+        verify(commentRepository).save(any(RecipeComment.class));
+    }
+
+    @Test
+    void addToPost_hiddenPost_isUnavailable() {
+        Post hiddenPost = post(OffsetDateTime.parse("2026-11-07T10:00:00Z"));
+
+        assertThatThrownBy(() -> commentService.addToPost(recipeAuthorId, hiddenPost.getId(), new RecipeCommentCreateDto("Yum")))
+                .isExactlyInstanceOf(PostUnavailableException.class);
+        verify(commentRepository, never()).save(any());
+    }
+
+    @Test
+    void getForPost_hidesHiddenCommentsFromStrangers() {
+        Post live = post(null);
+        RecipeComment c = postComment(live, null);
+        RecipeComment h = postComment(live, OffsetDateTime.now());
+        when(commentRepository.findShownByPostId(live.getId(), strangerId, page)).thenReturn(pageOf(c));
+        when(commentRepository.findByPostIdOrderByCreatedAtDesc(live.getId(), page))
+                .thenReturn(pageOf(h, c));
+
+        assertThat(commentService.getForPost(strangerId, live.getId(), page).getContent())
+                .extracting(RecipeCommentDisplayDto::id).containsExactly(c.getId());
+        assertThat(commentService.getForPost(adminId, live.getId(), page).getContent()).hasSize(2);
+        verify(commentRepository, never()).findShownByRecipeId(any(), any(), any());
+    }
+
+    @Test
+    void getForRecipe_ignoresPostComments() {
+        when(commentRepository.findShownByRecipeId(recipe.getId(), strangerId, page)).thenReturn(pageOf(shown));
+
+        commentService.getForRecipe(strangerId, recipe.getId(), page);
+
+        verify(commentRepository).findShownByRecipeId(recipe.getId(), strangerId, page);
+        verify(commentRepository, never()).findShownByPostId(any(), any(), any());
+        verify(commentRepository, never()).findByPostIdOrderByCreatedAtDesc(any(), any());
+        verify(postRepository, never()).findById(any());
+    }
+
+    @Test
+    void editPostComment_byAuthor_works() {
+        RecipeComment c = postComment(post(null), null);
+
+        commentService.edit(commenterId, c.getId(), new RecipeCommentCreateDto("Edited"));
+
+        assertThat(c.getBody()).isEqualTo("Edited");
+    }
+
+    @Test
+    void editPostComment_onHiddenPost_isUnavailable() {
+        RecipeComment c = postComment(post(OffsetDateTime.now()), null);
+
+        assertThatThrownBy(() -> commentService.edit(commenterId, c.getId(), new RecipeCommentCreateDto("Edited")))
+                .isExactlyInstanceOf(PostUnavailableException.class);
+    }
+
+    @Test
+    void deletePostComment_byPostOwner_isAllowed() {
+        RecipeComment c = postComment(post(null), null);
+
+        commentService.delete(recipeAuthorId, c.getId());
+
+        verify(commentRepository).delete(c);
+    }
+
+    @Test
+    void deletePostComment_byStranger_isForbidden() {
+        RecipeComment c = postComment(post(null), null);
+
+        assertThatThrownBy(() -> commentService.delete(strangerId, c.getId()))
+                .isExactlyInstanceOf(ForbiddenOperationException.class);
+        verify(commentRepository, never()).delete(any(RecipeComment.class));
+    }
+
+    @Test
+    void react_onPostComment_works() {
+        RecipeComment c = postComment(post(null), null);
+
+        reactionService.react(strangerId, c.getId(), new CommentReactionCreateDto(true));
+
+        verify(reactionRepository).upsertReaction(c.getId(), strangerId, true);
+    }
+
+    @Test
+    void react_onCommentOfHiddenPost_isRefused() {
+        RecipeComment c = postComment(post(OffsetDateTime.now()), null);
+
+        assertThatThrownBy(() -> reactionService.react(strangerId, c.getId(), new CommentReactionCreateDto(true)))
+                .isExactlyInstanceOf(PostUnavailableException.class);
+        assertThatThrownBy(() -> reactionService.removeMyReaction(strangerId, c.getId()))
+                .isExactlyInstanceOf(PostUnavailableException.class);
+        verify(reactionRepository, never()).upsertReaction(any(), any(), anyBoolean());
+    }
+
+    @Test
+    void lockParentThenComment_locksPostBeforeComment() {
+        Post live = post(null);
+        RecipeComment c = postComment(live, null);
+        when(commentRepository.findPostIdById(c.getId())).thenReturn(Optional.of(live.getId()));
+        when(postRepository.findForUpdateById(live.getId())).thenReturn(Optional.of(live));
+        CommentParents parents = new CommentParents(commentRepository, mock(RecipeRepository.class), postRepository,
+                visibility, new PostVisibility(visibility));
+
+        assertThat(parents.lockParentThenComment(c.getId())).isSameAs(c);
+
+        var order = org.mockito.Mockito.inOrder(postRepository, commentRepository);
+        order.verify(postRepository).findForUpdateById(live.getId());
+        order.verify(commentRepository).findForUpdateById(c.getId());
     }
 }

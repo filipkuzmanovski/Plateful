@@ -49,6 +49,9 @@ export interface RecipeDisplay {
   estimate?: NutritionEstimate | null;
 }
 
+/** Content that has comments and can be reported: a recipe or a post. */
+export interface ContentTarget { kind: 'recipe' | 'post'; id: string }
+
 export interface CommentDisplay { id: string; user: UserDisplay; body: string; likeCount: number; dislikeCount: number; createdAt: string | null; hidden: boolean; }
 export interface RatingDisplay { id: string; user: UserDisplay; rating: number; createdAt: string | null; }
 export interface ReactionDisplay { user: UserDisplay; isLike: boolean; createdAt: string | null; }

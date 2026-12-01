@@ -212,6 +212,29 @@ export default function PrivacyPage() {
           ),
         },
         {
+          id: 'posts',
+          title: 'Posts',
+          body: (
+            <>
+              <p>
+                When you post a video, {SITE.name} stores the video, its poster image, your caption, the recipe you
+                linked if any, you as the author, the dates, and the likes, saves and comments it gets. The video and
+                its poster image are kept in Supabase Storage, like recipe videos.
+              </p>
+              <p>
+                While you are signed in, {SITE.name} records which posts you have watched for a couple of seconds,
+                only to order your feed. This record is deleted when you delete your account or when the post is
+                deleted.
+              </p>
+              <p>
+                Videos are shrunk (re-encoded) on your device before they are uploaded, where your browser supports
+                it. If it does not, a clip of up to 20 MB is uploaded as it is, and a larger clip is refused. An MP4
+                is also kept as it is when shrinking would not make it smaller.
+              </p>
+            </>
+          ),
+        },
+        {
           id: 'how-long-we-keep-it',
           title: 'How long we keep it',
           body: (

@@ -48,12 +48,18 @@ public class SecurityConfig {
                         // otherwise match them.
                         .requestMatchers(HttpMethod.GET,
                                 "/api/users/me",
-                                "/api/recipes/*/ratings/me").authenticated()
+                                "/api/recipes/*/ratings/me",
+                                "/api/posts/can-post",
+                                "/api/posts/*/comments/reactions/me").authenticated()
                         // Public reads: browsing content needs no account.
                         .requestMatchers(HttpMethod.GET,
                                 "/api/recipes/**",
                                 "/api/users/*",
                                 "/api/users/*/recipes",
+                                "/api/users/*/posts",
+                                "/api/posts/feed",
+                                "/api/posts/*",
+                                "/api/posts/*/comments",
                                 "/api/comments/*/reactions",
                                 "/api/food/allergens",
                                 "/api/ingredients/suggest").permitAll()

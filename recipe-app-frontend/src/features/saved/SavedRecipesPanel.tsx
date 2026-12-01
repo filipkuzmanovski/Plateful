@@ -6,11 +6,12 @@ import { getSavedRecipes } from '@/api/saved';
 import { RecipeCard } from '@/components/RecipeCard';
 import { SavedStubCard } from './SavedStubCard';
 import { Pagination } from '@/components/Pagination';
-import { EmptyState, Spinner } from '@/components/ui';
+import { EmptyState, SectionHeading, Spinner } from '@/components/ui';
+import { SavedPostsSection } from './SavedPostsSection';
 import { useAuth } from '@/auth/AuthProvider';
 
-/** The signed-in user's saved recipes, newest saved first; a hidden one shows as a stub under its approved title. Unsaving a card refetches this list via ['savedRecipes']. */
-export function SavedRecipesPanel() {
+/** The saved recipes section: the signed-in user's saved recipes, newest saved first; a hidden one shows as a stub under its approved title. Unsaving a card refetches this list via ['savedRecipes']. */
+function SavedRecipesSection() {
   const { profile } = useAuth();
   const [page, setPage] = useState(0);
   // Keyed by user so one account's private list is never served to another in the same tab.
@@ -61,6 +62,18 @@ export function SavedRecipesPanel() {
         )}
       </div>
       <Pagination page={saved.data.page.number} totalPages={saved.data.page.totalPages} onPage={setPage} />
+    </>
+  );
+}
+
+/** The Saved tab: saved recipes, then saved posts. */
+export function SavedRecipesPanel() {
+  return (
+    <>
+      <h2 className="mb-4 font-serif text-[24px] font-medium tracking-[-0.015em] text-ink">Recipes</h2>
+      <SavedRecipesSection />
+      <SectionHeading>Posts</SectionHeading>
+      <SavedPostsSection />
     </>
   );
 }

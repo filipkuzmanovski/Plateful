@@ -62,6 +62,25 @@ public class CommentController {
         return commentService.add(userId, recipeId, dto);
     }
 
+    @GetMapping("/posts/{postId}/comments")
+    public Page<RecipeCommentDisplayDto> listForPost(@OptionalCurrentUserId UUID viewerId,
+                                                     @PathVariable UUID postId, Pageable pageable) {
+        return commentService.getForPost(viewerId, postId, pageable);
+    }
+
+    @GetMapping("/posts/{postId}/comments/reactions/me")
+    public Map<UUID, Boolean> myReactionsForPost(@CurrentUserId UUID userId, @PathVariable UUID postId) {
+        return commentService.getMyReactionsForPost(userId, postId);
+    }
+
+    @PostMapping("/posts/{postId}/comments")
+    @ResponseStatus(HttpStatus.CREATED)
+    public RecipeCommentDisplayDto addToPost(@CurrentUserId UUID userId,
+                                             @PathVariable UUID postId,
+                                             @Valid @RequestBody RecipeCommentCreateDto dto) {
+        return commentService.addToPost(userId, postId, dto);
+    }
+
     @PutMapping("/comments/{id}")
     public RecipeCommentDisplayDto edit(@CurrentUserId UUID userId,
                                         @PathVariable UUID id,

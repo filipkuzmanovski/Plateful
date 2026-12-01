@@ -11,6 +11,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRatingRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
@@ -69,10 +70,14 @@ class InteractionReviewGuardTest {
         UserRepository userRepository = mock(UserRepository.class);
         RecipeVisibility visibility = new RecipeVisibility(userRepository);
 
+        PostRepository postRepository = mock(PostRepository.class);
+        PostVisibility postVisibility = new PostVisibility(visibility);
+        CommentParents parents = new CommentParents(commentRepository, recipeRepository, postRepository,
+                visibility, postVisibility);
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
-                userRepository, visibility);
+                postRepository, userRepository, visibility, postVisibility, parents);
         ratingService = new RatingService(ratingRepository, recipeRepository, visibility);
-        reactionService = new ReactionService(reactionRepository, commentRepository, visibility);
+        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents);
 
         pending = recipe(RecipeStatus.PENDING, false);
         pendingAfterApproval = recipe(RecipeStatus.PENDING, true);

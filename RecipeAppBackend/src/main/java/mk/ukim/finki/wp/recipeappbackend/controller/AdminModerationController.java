@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** Admin removal of recipes and comments. AdminGuardInterceptor (see WebConfig) guards every route under /api/admin. */
+/** Admin removal of recipes, posts and comments. AdminGuardInterceptor (see WebConfig) guards every route under /api/admin. */
 @RestController
 @RequestMapping("/api/admin")
 public class AdminModerationController {
@@ -28,6 +28,12 @@ public class AdminModerationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeRecipe(@CurrentUserId UUID adminId, @PathVariable UUID id, @RequestBody RemovalDto body) {
         moderationService.removeRecipe(adminId, id, body.reason());
+    }
+
+    @PostMapping("/posts/{id}/remove")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removePost(@CurrentUserId UUID adminId, @PathVariable UUID id, @RequestBody RemovalDto body) {
+        moderationService.removePost(adminId, id, body.reason());
     }
 
     @PostMapping("/comments/{id}/remove")

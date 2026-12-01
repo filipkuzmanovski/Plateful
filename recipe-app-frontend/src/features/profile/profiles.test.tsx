@@ -3,7 +3,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/server';
 import { renderApp } from '@/test/utils';
-import { recipeFixture, profileFixture, pageOf } from '@/test/fixtures';
+import { recipeFixture, postFixture, profileFixture, pageOf } from '@/test/fixtures';
 import { expectNoEmoji } from '@/test/noEmoji';
 
 const BASE = 'http://localhost:8080';
@@ -54,4 +54,21 @@ test('my profile edits names via PUT', async () => {
   await userEvent.click(screen.getByRole('button', { name: /save names/i }));
   await vi.waitFor(() => expect(putBody).toEqual({ firstName: 'Janet', lastName: 'Doe' }));
   expect(await screen.findByRole('button', { name: /janet/i })).toBeInTheDocument(); // header updates
+});
+
+test('publicProfile_showsPosts', async () => {
+  server.use(
+    http.get(`${BASE}/api/users/me`, () => HttpResponse.json(profileFixture)),
+    http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json({ id: 'u-2', firstName: 'Bob', lastName: 'Smith' })),
+    http.get(`${BASE}/api/users/u-2/recipes`, () => HttpResponse.json(pageOf([]))),
+    http.get(`${BASE}/api/users/u-2/posts`, () =>
+      HttpResponse.json(pageOf([postFixture({ id: 'p-5', caption: 'Bob Bakes', authorId: 'u-2', durationSeconds: 42 })])),
+    ),
+  );
+  renderApp('/users/u-2');
+  expect(await screen.findByRole('heading', { name: 'Posts' })).toBeInTheDocument();
+  const link = await screen.findByRole('link', { name: 'Post: Bob Bakes' });
+  expect(link).toHaveAttribute('href', '/posts/p-5');
+  expect(screen.getByText('0:42')).toBeInTheDocument();
+  expectNoEmoji();
 });

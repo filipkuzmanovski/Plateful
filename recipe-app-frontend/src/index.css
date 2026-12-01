@@ -35,6 +35,10 @@
   --color-cover-4: #5a4a1f;
   --color-on-cover: #f0d9a8;
 
+  /* The video feed's stage and the text over it: dark in both themes, because video is dark. */
+  --color-stage: #0e110d;
+  --color-on-stage: #fbfbf7;
+
   /* Only things that float get a shadow (menus, dialogs, the drawer, toasts). */
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.06), 0 12px 32px -8px rgb(0 0 0 / 0.22);
 

@@ -6,11 +6,12 @@ import mk.ukim.finki.wp.recipeappbackend.model.ReportReason;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.ReportCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyReportsDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.ContentReport;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.ContentReportRepository;
-import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,9 +25,11 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Reports of recipes and comments (spec 3.3). One transaction per report, inside the item's row lock: the
- * recipe's ({@code findForReviewById}, shared with edits and admin removal), and for a comment the recipe's
- * first and then the comment's, so the lock order matches an admin removing the recipe and cannot deadlock.
+ * Reports of recipes, posts and comments (spec 3.3, video-posts 4.6). One transaction per report, inside the
+ * item's row lock: the recipe's ({@code findForReviewById}, shared with edits and admin removal) or the post's
+ * ({@code findForUpdateById}), and for a comment its parent's first and then the comment's
+ * ({@link CommentParents#lockParentThenComment}), so the lock order matches an admin removing the parent and
+ * cannot deadlock.
  * <p>
  * Checks run in this order: the request itself (400 {@code invalid_report}), the item exists and is live
  * (the plain 404, for everyone, authors and admins included), not your own (403 {@code own_content}), the
@@ -42,45 +45,73 @@ public class ReportService {
     static final int DAILY_LIMIT = 20;
     static final int MAX_ASKED_COMMENTS = 100;
 
-    // Postgres' default names for V15's UNIQUE (reporter_id, recipe_id) and UNIQUE (reporter_id, comment_id).
+    // Postgres' default names for the UNIQUE (reporter_id, recipe_id), (reporter_id, comment_id) (V15) and
+    // (reporter_id, post_id) (V16) pairs.
     private static final List<String> UNIQUE_PAIRS = List.of(
             "content_reports_reporter_id_recipe_id_key",
-            "content_reports_reporter_id_comment_id_key");
+            "content_reports_reporter_id_comment_id_key",
+            "content_reports_reporter_id_post_id_key");
 
     private final ContentReportRepository reportRepository;
     private final RecipeRepository recipeRepository;
-    private final RecipeCommentRepository commentRepository;
+    private final PostRepository postRepository;
+    private final CommentParents commentParents;
     private final Clock clock;
 
     @Autowired
     public ReportService(ContentReportRepository reportRepository,
                          RecipeRepository recipeRepository,
-                         RecipeCommentRepository commentRepository) {
-        this(reportRepository, recipeRepository, commentRepository, Clock.systemUTC());
+                         PostRepository postRepository,
+                         CommentParents commentParents) {
+        this(reportRepository, recipeRepository, postRepository, commentParents, Clock.systemUTC());
     }
 
     ReportService(ContentReportRepository reportRepository,
                   RecipeRepository recipeRepository,
-                  RecipeCommentRepository commentRepository,
+                  PostRepository postRepository,
+                  CommentParents commentParents,
                   Clock clock) {
         this.reportRepository = reportRepository;
         this.recipeRepository = recipeRepository;
-        this.commentRepository = commentRepository;
+        this.postRepository = postRepository;
+        this.commentParents = commentParents;
         this.clock = clock;
     }
 
     @Transactional
     public void report(UUID reporterId, ReportCreateDto dto) {
-        if ((dto.recipeId() == null) == (dto.commentId() == null)) {
-            throw ReportException.invalid("Report one recipe or one comment.");
+        int targets = (dto.recipeId() != null ? 1 : 0) + (dto.commentId() != null ? 1 : 0)
+                + (dto.postId() != null ? 1 : 0);
+        if (targets != 1) {
+            throw ReportException.invalid("Report one recipe, one post or one comment.");
         }
         ReportReason reason = validReason(dto.reason());
         String note = validNote(dto.note());
 
         if (dto.recipeId() != null) {
             reportRecipe(reporterId, dto.recipeId(), reason, note);
+        } else if (dto.postId() != null) {
+            reportPost(reporterId, dto.postId(), reason, note);
         } else {
             reportComment(reporterId, dto.commentId(), reason, note);
+        }
+    }
+
+    private void reportPost(UUID reporterId, UUID postId, ReportReason reason, String note) {
+        Post post = lockLivePost(postId);
+        if (isOwner(post.getUser(), reporterId)) {
+            throw ReportException.ownContent();
+        }
+        requireUnderDailyLimit(reporterId);
+        if (reportRepository.existsByReporterIdAndPostId(reporterId, postId)) {
+            throw ReportException.alreadyReported();
+        }
+
+        insert(ContentReport.builder().reporterId(reporterId).postId(postId).reason(reason).note(note).build());
+
+        if (post.getHiddenAt() == null
+                && reportRepository.countOpenDistinctReportersForPost(postId) >= HIDE_AT) {
+            post.setHiddenAt(OffsetDateTime.now(clock));
         }
     }
 
@@ -103,14 +134,13 @@ public class ReportService {
     }
 
     private void reportComment(UUID reporterId, UUID commentId, ReportReason reason, String note) {
-        // The recipe id comes from a scalar query, so the comment entity is first loaded by the locked read
-        // below and never answered from a stale, unlocked copy.
-        UUID recipeId = commentRepository.findRecipeIdById(commentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
-        lockLiveRecipe(recipeId);
-        RecipeComment comment = commentRepository.findForUpdateById(commentId)
-                .filter(c -> c.getHiddenAt() == null)
-                .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
+        // The parent (recipe or post) is locked first, then the comment. A comment on a parent that is not live
+        // is the plain 404, like a hidden comment.
+        RecipeComment comment = commentParents.lockParentThenComment(commentId);
+        boolean parentLive = comment.getPost() != null ? comment.getPost().isLive() : comment.getRecipe().isLive();
+        if (!parentLive || comment.getHiddenAt() != null) {
+            throw new ResourceNotFoundException("Comment", commentId);
+        }
         if (isOwner(comment.getUser(), reporterId)) {
             throw ReportException.ownContent();
         }
@@ -129,10 +159,10 @@ public class ReportService {
 
     /**
      * Which of the asked-about items the caller has reported, in any state. At most
-     * {@value #MAX_ASKED_COMMENTS} comment ids per request.
+     * {@value #MAX_ASKED_COMMENTS} comment ids per request; they may be recipe or post comments.
      */
     @Transactional(readOnly = true)
-    public MyReportsDto mine(UUID reporterId, UUID recipeId, List<UUID> commentIds) {
+    public MyReportsDto mine(UUID reporterId, UUID recipeId, UUID postId, List<UUID> commentIds) {
         List<UUID> asked = commentIds == null ? List.of()
                 : commentIds.stream().filter(Objects::nonNull).distinct().toList();
         if (commentIds != null && commentIds.size() > MAX_ASKED_COMMENTS) {
@@ -141,9 +171,11 @@ public class ReportService {
 
         List<UUID> recipes = recipeId != null && reportRepository.existsByReporterIdAndRecipeId(reporterId, recipeId)
                 ? List.of(recipeId) : List.of();
+        List<UUID> posts = postId != null && reportRepository.existsByReporterIdAndPostId(reporterId, postId)
+                ? List.of(postId) : List.of();
         List<UUID> comments = asked.isEmpty() ? List.of()
                 : List.copyOf(reportRepository.findReportedCommentIds(reporterId, asked));
-        return new MyReportsDto(recipes, comments);
+        return new MyReportsDto(recipes, comments, posts);
     }
 
     /** The row-locked recipe, or the plain 404 when it is missing or not live, whoever asks. */
@@ -151,6 +183,13 @@ public class ReportService {
         return recipeRepository.findForReviewById(recipeId)
                 .filter(Recipe::isLive)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipe", recipeId));
+    }
+
+    /** The row-locked post, or the plain 404 when it is missing or hidden, whoever asks. */
+    private Post lockLivePost(UUID postId) {
+        return postRepository.findForUpdateById(postId)
+                .filter(Post::isLive)
+                .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
     }
 
     private static boolean isOwner(User owner, UUID userId) {

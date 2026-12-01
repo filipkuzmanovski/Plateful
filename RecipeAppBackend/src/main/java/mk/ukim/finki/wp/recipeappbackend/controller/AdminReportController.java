@@ -43,6 +43,12 @@ public class AdminReportController {
         reportService.dismissRecipe(id);
     }
 
+    @PostMapping("/posts/{id}/dismiss")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void dismissPost(@PathVariable UUID id) {
+        reportService.dismissPost(id);
+    }
+
     @PostMapping("/comments/{id}/dismiss")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void dismissComment(@PathVariable UUID id) {

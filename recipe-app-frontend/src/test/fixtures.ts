@@ -1,3 +1,4 @@
+import type { Post } from '@/api/posts';
 import type { CommentDisplay, MyProfile, Page, RecipeDisplay } from '@/lib/types';
 
 export const profileFixture: MyProfile = {
@@ -36,5 +37,15 @@ export function pageOf<T>(content: T[], pageOverrides = {}): Page<T> {
   return {
     content,
     page: { size: 12, number: 0, totalElements: content.length, totalPages: 1, ...pageOverrides },
+  };
+}
+
+export function postFixture(overrides: Partial<Post> = {}): Post {
+  return {
+    id: 'p-1', caption: 'Fresh pasta', videoUrl: 'http://localhost:54321/storage/v1/object/public/recipe-videos/u-1/p.mp4',
+    posterUrl: 'http://localhost:54321/storage/v1/object/public/recipe-videos/u-1/p.jpg', durationSeconds: 30,
+    authorId: 'u-1', authorName: 'Jane Doe', postedAt: '2026-11-08T10:00:00Z', likeCount: 0, commentCount: 0,
+    likedByMe: false, savedByMe: false, recipeId: null, recipeTitle: null, mine: true, hidden: false,
+    ...overrides,
   };
 }

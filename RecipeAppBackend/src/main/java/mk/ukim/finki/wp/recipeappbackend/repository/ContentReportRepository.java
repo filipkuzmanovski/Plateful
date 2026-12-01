@@ -18,7 +18,9 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
     String COUNT_REPORTED_ITEMS = "(SELECT count(DISTINCT recipe_id) FROM content_reports "
             + "WHERE state = 'open' AND recipe_id IS NOT NULL) + "
             + "(SELECT count(DISTINCT comment_id) FROM content_reports "
-            + "WHERE state = 'open' AND comment_id IS NOT NULL)";
+            + "WHERE state = 'open' AND comment_id IS NOT NULL) + "
+            + "(SELECT count(DISTINCT post_id) FROM content_reports "
+            + "WHERE state = 'open' AND post_id IS NOT NULL)";
 
     // ---- admin queue ----
 
@@ -43,6 +45,9 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
                 UNION ALL
                 SELECT CAST('comment' AS text) AS kind, comment_id AS id, count(*) AS open_count, min(created_at) AS oldest
                 FROM content_reports WHERE state = 'open' AND comment_id IS NOT NULL GROUP BY comment_id
+                UNION ALL
+                SELECT CAST('post' AS text) AS kind, post_id AS id, count(*) AS open_count, min(created_at) AS oldest
+                FROM content_reports WHERE state = 'open' AND post_id IS NOT NULL GROUP BY post_id
             ) q
             ORDER BY q.open_count DESC, q.oldest ASC, q.id ASC
             """,
@@ -50,7 +55,7 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
             nativeQuery = true)
     Page<QueueRow> findQueue(Pageable pageable);
 
-    /** Items (recipes plus comments) with at least one open report. */
+    /** Items (recipes, comments and posts) with at least one open report. */
     @Query(value = "SELECT " + COUNT_REPORTED_ITEMS, nativeQuery = true)
     long countReportedItems();
 
@@ -70,6 +75,14 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
             """)
     List<ContentReport> findOpenForComments(@Param("ids") Collection<UUID> ids);
 
+    /** The open reports of these posts, oldest first. */
+    @Query("""
+            SELECT r FROM ContentReport r
+            WHERE r.postId IN :ids AND r.state = 'open'
+            ORDER BY r.createdAt ASC, r.id ASC
+            """)
+    List<ContentReport> findOpenForPosts(@Param("ids") Collection<UUID> ids);
+
     /**
      * Closes the recipe's open reports and returns how many it closed. Does not clear the persistence context:
      * the caller holds the recipe row locked and still changes it afterwards.
@@ -83,6 +96,11 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
     @Query("UPDATE ContentReport r SET r.state = 'dismissed' WHERE r.commentId = :commentId AND r.state = 'open'")
     int dismissOpenForComment(@Param("commentId") UUID commentId);
 
+    /** Closes the post's open reports and returns how many it closed. Same contract as the recipe one. */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE ContentReport r SET r.state = 'dismissed' WHERE r.postId = :postId AND r.state = 'open'")
+    int dismissOpenForPost(@Param("postId") UUID postId);
+
     /** Every report by this person since {@code since}, open or dismissed: the rolling daily limit. */
     long countByReporterIdAndCreatedAtAfter(UUID reporterId, OffsetDateTime since);
 
@@ -91,6 +109,9 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
 
     /** Any state counts: a dismissed report still means "already reported". */
     boolean existsByReporterIdAndCommentId(UUID reporterId, UUID commentId);
+
+    /** Any state counts: a dismissed report still means "already reported". */
+    boolean existsByReporterIdAndPostId(UUID reporterId, UUID postId);
 
     /** People with an open report on the recipe; at 3 it is hidden. */
     @Query("""
@@ -105,6 +126,13 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
             WHERE r.commentId = :commentId AND r.state = 'open'
             """)
     long countOpenDistinctReportersForComment(@Param("commentId") UUID commentId);
+
+    /** People with an open report on the post; at 3 it is hidden. */
+    @Query("""
+            SELECT COUNT(DISTINCT r.reporterId) FROM ContentReport r
+            WHERE r.postId = :postId AND r.state = 'open'
+            """)
+    long countOpenDistinctReportersForPost(@Param("postId") UUID postId);
 
     /** Which of {@code commentIds} this person has reported, in any state. */
     @Query("""

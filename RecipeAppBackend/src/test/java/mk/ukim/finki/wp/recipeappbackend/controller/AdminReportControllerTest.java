@@ -27,6 +27,7 @@ import java.util.UUID;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
@@ -62,7 +63,7 @@ class AdminReportControllerTest {
     @Test
     void queue_returnsThePageWithoutReporterFields() throws Exception {
         OffsetDateTime at = OffsetDateTime.parse("2026-11-01T10:00:00Z");
-        var item = new ReportedItemDto("recipe", RECIPE_ID, RECIPE_ID, "Soup", "Al Author", at, 1, false,
+        var item = new ReportedItemDto("recipe", RECIPE_ID, RECIPE_ID, null, "Soup", null, "Al Author", at, 1, false,
                 List.of(new OpenReportDto("spam", "ad", at)));
         when(reportService.queue(any())).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 20), 1));
 
@@ -124,6 +125,19 @@ class AdminReportControllerTest {
         mockMvc.perform(post("/api/admin/reports/recipes/{id}/dismiss", RECIPE_ID).with(admin()))
                 .andExpect(status().isNotFound());
         mockMvc.perform(post("/api/admin/reports/comments/{id}/dismiss", COMMENT_ID).with(admin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("already_handled"));
+    }
+
+    @Test
+    void dismissPost_204_andAlreadyHandledIs409() throws Exception {
+        UUID postId = UUID.randomUUID();
+        mockMvc.perform(post("/api/admin/reports/posts/{id}/dismiss", postId).with(admin()))
+                .andExpect(status().isNoContent());
+        verify(reportService).dismissPost(postId);
+
+        doThrow(ReportException.alreadyHandled()).when(reportService).dismissPost(postId);
+        mockMvc.perform(post("/api/admin/reports/posts/{id}/dismiss", postId).with(admin()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("already_handled"));
     }

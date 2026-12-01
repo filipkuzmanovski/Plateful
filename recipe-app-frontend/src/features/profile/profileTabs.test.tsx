@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { server } from '@/test/server';
 import { AuthProvider } from '@/auth/AuthProvider';
 import AppRoutes from '@/AppRoutes';
-import { recipeFixture, profileFixture, pageOf } from '@/test/fixtures';
+import { recipeFixture, postFixture, profileFixture, pageOf } from '@/test/fixtures';
 import { expectNoEmoji } from '@/test/noEmoji';
 import type { RecipeDisplay, SavedItem } from '@/lib/types';
 
@@ -185,13 +185,41 @@ describe('profile tabs', () => {
     await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/));
   });
 
-  test('hasFiveTabsInOrder', async () => {
+  test('hasSixTabsInOrder', async () => {
     signedIn();
     fakeSavedServer([soup]);
     renderAt('/me');
 
     await screen.findByRole('tab', { name: 'My recipes' });
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['My recipes', 'Saved', 'Cookbooks', 'AI recipes', 'Preferences']);
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['My recipes', 'Posts', 'Saved', 'Cookbooks', 'AI recipes', 'Preferences']);
+  });
+
+  test('profileTabs_postsTabInUrl', async () => {
+    signedIn();
+    fakeSavedServer([soup]);
+    server.use(
+      http.get(`${BASE}/api/users/u-1/posts`, () => HttpResponse.json(pageOf([postFixture({ id: 'p-9', caption: 'My Pasta Clip', durationSeconds: 75 })]))),
+    );
+    renderAt('/me?tab=posts');
+
+    const tab = await screen.findByRole('tab', { name: 'Posts' });
+    expect(tab).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('link', { name: 'Post: My Pasta Clip' })).toHaveAttribute('href', '/posts/p-9');
+    expect(screen.getByText('1:15')).toBeInTheDocument();
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Posts');
+    expect(screen.queryByText('My Own Pie')).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('tab', { name: 'My recipes' }));
+    expect(await screen.findByText('My Own Pie')).toBeInTheDocument();
+    expect(new URLSearchParams(screen.getByTestId('search').textContent ?? '').get('tab')).toBeNull();
+    expectNoEmoji();
+  });
+
+  test('postsTabEmptyOffersFirstPost', async () => {
+    signedIn();
+    renderAt('/me?tab=posts');
+    expect(await screen.findByText('No posts yet.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Post a video' })).toHaveAttribute('href', '/posts/new');
   });
 
   test('aiTabFollowsUrl', async () => {
@@ -236,12 +264,14 @@ describe('profile tabs', () => {
     renderAt('/me');
 
     const mineTab = await screen.findByRole('tab', { name: 'My recipes' });
+    const postsTab = screen.getByRole('tab', { name: 'Posts' });
     const savedTab = screen.getByRole('tab', { name: 'Saved' });
     const cookbooksTab = screen.getByRole('tab', { name: 'Cookbooks' });
     const aiTab = screen.getByRole('tab', { name: 'AI recipes' });
     const prefsTab = screen.getByRole('tab', { name: 'Preferences' });
     // Roving tabindex: only the selected tab is in the page's tab order.
     expect(mineTab).toHaveAttribute('tabindex', '0');
+    expect(postsTab).toHaveAttribute('tabindex', '-1');
     expect(savedTab).toHaveAttribute('tabindex', '-1');
     expect(cookbooksTab).toHaveAttribute('tabindex', '-1');
     expect(aiTab).toHaveAttribute('tabindex', '-1');
@@ -249,6 +279,10 @@ describe('profile tabs', () => {
     const tabParam = () => new URLSearchParams(screen.getByTestId('search').textContent ?? '').get('tab');
 
     mineTab.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(postsTab).toHaveFocus();
+    expect(postsTab).toHaveAttribute('aria-selected', 'true');
+    expect(tabParam()).toBe('posts');
     await userEvent.keyboard('{ArrowRight}');
     expect(savedTab).toHaveFocus();
     expect(savedTab).toHaveAttribute('aria-selected', 'true');
@@ -298,6 +332,10 @@ describe('profile tabs', () => {
     await userEvent.keyboard('{ArrowLeft}');
     expect(savedTab).toHaveFocus();
     expect(savedTab).toHaveAttribute('aria-selected', 'true');
+
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(postsTab).toHaveFocus();
+    expect(postsTab).toHaveAttribute('aria-selected', 'true');
 
     await userEvent.keyboard('{Home}');
     expect(mineTab).toHaveFocus();

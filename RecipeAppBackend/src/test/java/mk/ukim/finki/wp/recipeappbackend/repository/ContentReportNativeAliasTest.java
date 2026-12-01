@@ -1,6 +1,7 @@
 package mk.ukim.finki.wp.recipeappbackend.repository;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 
 import java.lang.reflect.Method;
@@ -37,9 +38,20 @@ class ContentReportNativeAliasTest {
 
     @Test
     void queueRowCamelCaseGetter_isQuotedInTheQueueQuery() throws Exception {
-        Query q = ContentReportRepository.class.getMethod("findQueue", org.springframework.data.domain.Pageable.class)
+        Query q = ContentReportRepository.class.getMethod("findQueue", Pageable.class)
                 .getAnnotation(Query.class);
 
         assertThat(q.value()).contains("AS \"openCount\"");
+    }
+
+    @Test
+    void queueQuery_hasAPostBranch_andTheCountCoversPosts() throws Exception {
+        Query q = ContentReportRepository.class.getMethod("findQueue", Pageable.class)
+                .getAnnotation(Query.class);
+
+        assertThat(q.value()).contains("CAST('post' AS text) AS kind")
+                .contains("post_id IS NOT NULL GROUP BY post_id")
+                .contains("AS \"openCount\"");
+        assertThat(q.countQuery()).contains("count(DISTINCT post_id)");
     }
 }

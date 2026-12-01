@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import mk.ukim.finki.wp.recipeappbackend.service.CommentRemovedEvent;
+import mk.ukim.finki.wp.recipeappbackend.service.PostRemovedEvent;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeRemovedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -98,5 +99,69 @@ class RemovalEmailListenerTest {
             logger.detachAppender(logs);
             logger.setAdditive(additive);
         }
+    }
+
+    @Test
+    void postRemoved_sendsReasonToAuthor() {
+        listener.onPostRemoved(new PostRemovedEvent(targetId, "Pasta night", "Spam", "author@example.com", authorId, adminId));
+
+        ReviewEmails.Email expected = RemovalEmails.postRemoved("Pasta night", "Spam");
+        verify(sender).send("author@example.com", expected.subject(), expected.body());
+        assertThat(expected.body()).contains("Reason: Spam").contains("Pasta night");
+    }
+
+    @Test
+    void postRemoved_blankCaption_saysYourPost() {
+        ReviewEmails.Email email = RemovalEmails.postRemoved(" ", "Spam");
+
+        assertThat(email.subject()).isEqualTo("Your post was removed from Plateful");
+        assertThat(email.body()).startsWith("Your post was removed from Plateful by an admin.");
+    }
+
+    @Test
+    void postComment_blankCaption_sendsNeutralWording() {
+        listener.onCommentRemoved(new CommentRemovedEvent(targetId, null, "Looks great", "Rude",
+                "author@example.com", authorId, adminId, true));
+
+        ReviewEmails.Email expected = RemovalEmails.postCommentRemoved(null, "Rude", "Looks great");
+        verify(sender).send("author@example.com", expected.subject(), expected.body());
+        assertThat(expected.subject()).isEqualTo("Your comment on a post was removed");
+        assertThat(expected.body()).startsWith("Your comment on a post was removed from Plateful by an admin.");
+    }
+
+    @Test
+    void postComment_caption_isExcerptedWithoutLineBreaks() {
+        String caption = "line one\nline two " + "x".repeat(300);
+
+        ReviewEmails.Email email = RemovalEmails.postCommentRemoved(caption, "Rude", "Looks great");
+
+        assertThat(email.subject()).startsWith("Your comment on \"line oneline two ")
+                .endsWith("…\" was removed").doesNotContain("\n");
+        assertThat(email.body()).startsWith("Your comment on \"line oneline two ");
+    }
+
+    @Test
+    void recipeCommentEmail_staysAsItWas() {
+        listener.onCommentRemoved(commentEvent("author@example.com", authorId));
+
+        ReviewEmails.Email expected = RemovalEmails.commentRemoved("Soup", "Rude", "Too salty");
+        assertThat(expected.subject()).isEqualTo("Your comment on \"Soup\" was removed");
+        verify(sender).send("author@example.com", expected.subject(), expected.body());
+    }
+
+    @Test
+    void postRemoved_captionWithLineBreaks_isFlattenedInSubjectAndBody() {
+        ReviewEmails.Email email = RemovalEmails.postRemoved("a\nb", "Spam");
+
+        assertThat(email.subject()).isEqualTo("Your post \"ab\" was removed from Plateful");
+        assertThat(email.body()).startsWith("Your post \"ab\" was removed from Plateful by an admin.");
+    }
+
+    @Test
+    void postRemoved_skipsAuthorlessAndSelfRemoval() {
+        listener.onPostRemoved(new PostRemovedEvent(targetId, "x", "Spam", null, null, adminId));
+        listener.onPostRemoved(new PostRemovedEvent(targetId, "x", "Spam", "admin@example.com", adminId, adminId));
+
+        verify(sender, never()).send(anyString(), anyString(), anyString());
     }
 }

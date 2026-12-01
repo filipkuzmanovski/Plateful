@@ -6,10 +6,12 @@ import { CircleAlert, ExternalLink, Flag, ShieldX } from 'lucide-react';
 import {
   MFA_SETUP_MESSAGE,
   dismissCommentReports,
+  dismissPostReports,
   dismissRecipeReports,
   getReports,
   isAdminMfaSetupRequired,
   removeComment,
+  removePost,
   removeRecipe,
   type ReportedItem,
 } from '@/api/admin';
@@ -43,6 +45,11 @@ const itemKey = (i: ReportedItem) => `${i.kind}-${i.id}`;
 /** A 404 (gone) or 409 (no open reports left) means someone else got there first. */
 const isAlreadyHandled = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 409);
 
+const KIND_LABELS: Record<ReportedItem['kind'], string> = { recipe: 'Recipe', comment: 'Comment', post: 'Post' };
+
+/** Where Open leads: a recipe or recipe comment to its recipe, a post or post comment to its post. */
+const openPath = (i: ReportedItem) => (i.postId ? `/posts/${i.postId}` : `/recipes/${i.recipeId}`);
+
 function ReportEntry({ item, onDismiss, onRemove }: { item: ReportedItem; onDismiss: () => void; onRemove: () => void }) {
   const people = item.openCount === 1 ? '1 person' : `${item.openCount} people`;
   const posted = formatDate(item.postedAt);
@@ -50,14 +57,19 @@ function ReportEntry({ item, onDismiss, onRemove }: { item: ReportedItem; onDism
     <article className="rounded-card border border-rule bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-[13px] font-semibold tracking-wide text-ink-soft uppercase">
-          {item.kind === 'recipe' ? 'Recipe' : 'Comment'}
+          {KIND_LABELS[item.kind]}
         </span>
         {item.hidden && (
           <span className="rounded-full border border-danger/50 px-2 py-0.5 text-[12px] font-semibold text-danger">Hidden</span>
         )}
       </div>
+      {item.kind === 'post' && item.posterUrl && (
+        <img src={item.posterUrl} alt="" className="mt-2 h-32 w-auto rounded-md bg-tint object-cover" />
+      )}
       {item.kind === 'recipe' ? (
         <h2 className="mt-1.5 font-serif text-[22px] leading-snug font-semibold break-words text-ink">{item.text}</h2>
+      ) : item.kind === 'post' && !item.text ? (
+        <p className="mt-1.5 text-base text-ink-soft">No caption</p>
       ) : (
         <p className="mt-1.5 text-base leading-relaxed break-words whitespace-pre-line text-ink">{item.text}</p>
       )}
@@ -79,7 +91,7 @@ function ReportEntry({ item, onDismiss, onRemove }: { item: ReportedItem; onDism
       </ul>
       <div className="mt-4 flex flex-wrap gap-2">
         <Link
-          to={`/recipes/${item.recipeId}`}
+          to={openPath(item)}
           className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-field bg-surface px-5 py-2 text-[15px] font-semibold text-ink transition-colors hover:bg-tint"
         >
           <ExternalLink aria-hidden="true" className="size-4" />
@@ -95,7 +107,7 @@ function ReportEntry({ item, onDismiss, onRemove }: { item: ReportedItem; onDism
   );
 }
 
-/** The admin queue of reported recipes and comments: open the item, dismiss the reports, or remove it. */
+/** The admin queue of reported recipes, posts and comments: open the item, dismiss the reports, or remove it. */
 export default function ReportsPage() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(0);
@@ -117,18 +129,24 @@ export default function ReportsPage() {
     if (recipeCaches) {
       void queryClient.invalidateQueries({ queryKey: ['recipes'] });
       void queryClient.invalidateQueries({ queryKey: ['recipe'] });
+      void queryClient.invalidateQueries({ queryKey: ['userPosts'] });
+      void queryClient.invalidateQueries({ queryKey: ['savedPosts'] });
     }
   };
 
   const act = useMutation({
     mutationFn: ({ type, item, reason }: Action & { reason?: string }) => {
-      if (type === 'dismiss') return item.kind === 'recipe' ? dismissRecipeReports(item.id) : dismissCommentReports(item.id);
+      if (type === 'dismiss') {
+        if (item.kind === 'post') return dismissPostReports(item.id);
+        return item.kind === 'recipe' ? dismissRecipeReports(item.id) : dismissCommentReports(item.id);
+      }
+      if (item.kind === 'post') return removePost(item.id, reason!);
       return item.kind === 'recipe' ? removeRecipe(item.id, reason!) : removeComment(item.id, reason!);
     },
     onSuccess: (_data, { type, item }) => {
       setAction(null);
       setHandled(false);
-      toast.success(type === 'dismiss' ? 'Reports dismissed' : item.kind === 'recipe' ? 'Recipe removed' : 'Comment removed');
+      toast.success(type === 'dismiss' ? 'Reports dismissed' : `${KIND_LABELS[item.kind]} removed`);
       refresh(true);
     },
     onError: (e) => {
@@ -187,9 +205,9 @@ export default function ReportsPage() {
       />
       <ReasonDialog
         open={removing !== null}
-        title={removing?.kind === 'comment' ? 'Remove this comment?' : 'Remove this recipe?'}
+        title={`Remove this ${removing ? KIND_LABELS[removing.kind].toLowerCase() : 'item'}?`}
         description="The author will get an email with your reason."
-        confirmLabel={removing?.kind === 'comment' ? 'Remove comment' : 'Remove recipe'}
+        confirmLabel={`Remove ${removing ? KIND_LABELS[removing.kind].toLowerCase() : 'item'}`}
         busy={act.isPending}
         error={reasonError}
         onCancel={() => setAction(null)}

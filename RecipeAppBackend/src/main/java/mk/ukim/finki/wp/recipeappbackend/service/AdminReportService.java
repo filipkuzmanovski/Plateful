@@ -5,10 +5,13 @@ import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.OpenReportDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ReportedItemDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.ContentReport;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.ContentReportRepository;
+import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import org.springframework.data.domain.Page;
@@ -27,11 +30,11 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The admin queue of reported recipes and comments (spec 3.4) and Dismiss. Removal lives in
+ * The admin queue of reported recipes, posts and comments (spec 3.4, video-posts 4.6) and Dismiss. Removal lives in
  * {@link AdminModerationService}.
  * <p>
- * Dismiss takes the same locks, in the same order, as {@link ReportService} and comment removal: the recipe
- * (for a comment, its recipe) first, then the comment. Inside them it closes the item's open reports; none
+ * Dismiss takes the same locks, in the same order, as {@link ReportService} and comment removal: the recipe or
+ * post (for a comment, its parent) first, then the comment. Inside them it closes the item's open reports; none
  * closed means someone already handled it (409). Because a new report needs the same locks, one saved after
  * the dismissal commits stays open.
  */
@@ -40,14 +43,23 @@ public class AdminReportService {
 
     private final ContentReportRepository reportRepository;
     private final RecipeRepository recipeRepository;
+    private final PostRepository postRepository;
     private final RecipeCommentRepository commentRepository;
+    private final CommentParents commentParents;
+    private final RecipeVideoPaths videoPaths;
 
     public AdminReportService(ContentReportRepository reportRepository,
                               RecipeRepository recipeRepository,
-                              RecipeCommentRepository commentRepository) {
+                              PostRepository postRepository,
+                              RecipeCommentRepository commentRepository,
+                              CommentParents commentParents,
+                              RecipeVideoPaths videoPaths) {
         this.reportRepository = reportRepository;
         this.recipeRepository = recipeRepository;
+        this.postRepository = postRepository;
         this.commentRepository = commentRepository;
+        this.commentParents = commentParents;
+        this.videoPaths = videoPaths;
     }
 
     /**
@@ -62,6 +74,7 @@ public class AdminReportService {
 
         List<UUID> recipeIds = idsOf(rows, "recipe");
         List<UUID> commentIds = idsOf(rows, "comment");
+        List<UUID> postIds = idsOf(rows, "post");
 
         Map<UUID, Recipe> recipes = recipeIds.isEmpty() ? Map.of()
                 : recipeRepository.findWithAuthorByIdIn(recipeIds).stream()
@@ -69,24 +82,39 @@ public class AdminReportService {
         Map<UUID, RecipeComment> comments = commentIds.isEmpty() ? Map.of()
                 : commentRepository.findWithAuthorByIdIn(commentIds).stream()
                 .collect(Collectors.toMap(RecipeComment::getId, Function.identity()));
+        Map<UUID, Post> posts = postIds.isEmpty() ? Map.of()
+                : postRepository.findWithAuthorByIdIn(postIds).stream()
+                .collect(Collectors.toMap(Post::getId, Function.identity()));
         Map<UUID, List<OpenReportDto>> recipeReports = recipeIds.isEmpty() ? Map.of()
                 : group(reportRepository.findOpenForRecipes(recipeIds), ContentReport::getRecipeId);
         Map<UUID, List<OpenReportDto>> commentReports = commentIds.isEmpty() ? Map.of()
                 : group(reportRepository.findOpenForComments(commentIds), ContentReport::getCommentId);
+        Map<UUID, List<OpenReportDto>> postReports = postIds.isEmpty() ? Map.of()
+                : group(reportRepository.findOpenForPosts(postIds), ContentReport::getPostId);
 
         List<ReportedItemDto> items = new ArrayList<>();
         for (ContentReportRepository.QueueRow row : rows.getContent()) {
             if ("recipe".equals(row.getKind())) {
                 Recipe r = recipes.get(row.getId());
                 if (r != null) {
-                    items.add(new ReportedItemDto("recipe", r.getId(), r.getId(), r.getTitle(), nameOf(r.getUser()),
-                            r.getCreatedAt(), (int) row.getOpenCount(), r.getHiddenAt() != null,
+                    items.add(new ReportedItemDto("recipe", r.getId(), r.getId(), null, r.getTitle(), null,
+                            nameOf(r.getUser()), r.getCreatedAt(), (int) row.getOpenCount(), r.getHiddenAt() != null,
                             recipeReports.getOrDefault(r.getId(), List.of())));
+                }
+            } else if ("post".equals(row.getKind())) {
+                Post p = posts.get(row.getId());
+                if (p != null) {
+                    items.add(new ReportedItemDto("post", p.getId(), null, p.getId(), p.getCaption(),
+                            videoPaths.publicUrl(p.getVideoPosterPath()), nameOf(p.getUser()), p.getCreatedAt(),
+                            (int) row.getOpenCount(), p.getHiddenAt() != null,
+                            postReports.getOrDefault(p.getId(), List.of())));
                 }
             } else {
                 RecipeComment c = comments.get(row.getId());
                 if (c != null) {
-                    items.add(new ReportedItemDto("comment", c.getId(), c.getRecipe().getId(), c.getBody(),
+                    UUID recipeId = c.getRecipe() != null ? c.getRecipe().getId() : null;
+                    UUID postId = c.getPost() != null ? c.getPost().getId() : null;
+                    items.add(new ReportedItemDto("comment", c.getId(), recipeId, postId, c.getBody(), null,
                             nameOf(c.getUser()), c.getCreatedAt(), (int) row.getOpenCount(), c.getHiddenAt() != null,
                             commentReports.getOrDefault(c.getId(), List.of())));
                 }
@@ -96,7 +124,7 @@ public class AdminReportService {
         return new PageImpl<>(items, rows.getPageable(), rows.getTotalElements());
     }
 
-    /** Items (recipes plus comments) with at least one open report. */
+    /** Items (recipes, posts and comments) with at least one open report. */
     @Transactional(readOnly = true)
     public long count() {
         return reportRepository.countReportedItems();
@@ -113,13 +141,18 @@ public class AdminReportService {
     }
 
     @Transactional
+    public void dismissPost(UUID postId) {
+        Post post = postRepository.findForUpdateById(postId)
+                .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
+        if (reportRepository.dismissOpenForPost(postId) == 0) {
+            throw ReportException.alreadyHandled();
+        }
+        post.setHiddenAt(null);
+    }
+
+    @Transactional
     public void dismissComment(UUID commentId) {
-        UUID recipeId = commentRepository.findRecipeIdById(commentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
-        recipeRepository.findForReviewById(recipeId)
-                .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
-        RecipeComment comment = commentRepository.findForUpdateById(commentId)
-                .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
+        RecipeComment comment = commentParents.lockParentThenComment(commentId);
         if (reportRepository.dismissOpenForComment(commentId) == 0) {
             throw ReportException.alreadyHandled();
         }

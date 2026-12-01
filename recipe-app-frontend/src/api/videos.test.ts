@@ -104,3 +104,13 @@ describe('deleteVideoFiles', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('cacheControl option', () => {
+  it('is passed to storage for a clip and a poster when given', async () => {
+    upload.mockResolvedValue({ data: {}, error: null });
+    await uploadVideo('u', new File(['x'], 'c.mp4', { type: 'video/mp4' }), { cacheControl: '31536000' });
+    await uploadPoster('u', new Blob(['p']), { cacheControl: '31536000' });
+    expect(upload.mock.calls[0][2]).toEqual({ contentType: 'video/mp4', upsert: false, cacheControl: '31536000' });
+    expect(upload.mock.calls[1][2]).toEqual({ contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
+  });
+});

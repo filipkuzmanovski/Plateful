@@ -164,8 +164,31 @@ describe('Privacy Policy', () => {
     expect(groq).toContain('estimates the calories of AI recipes and of uploaded recipes');
   });
 
-  test('the policy date was bumped for reports and instant publishing', () => {
-    expect(SITE.legalLastUpdated).toBe('7 November 2026');
+  test('the policy date was bumped for video posts', () => {
+    expect(SITE.legalLastUpdated).toBe('8 November 2026');
+  });
+
+  test('has a Posts part saying what is stored, watched posts and re-encoding', async () => {
+    renderApp('/privacy');
+    await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' });
+    expect(screen.getByRole('heading', { level: 2, name: 'Posts' })).toBeInTheDocument();
+    const section = document.getElementById('posts')!;
+    expect(section).not.toBeNull();
+    expect(section).toHaveTextContent(
+      'the video, its poster image, your caption, the recipe you linked if any, you as the author, the dates, ' +
+        'and the likes, saves and comments it gets',
+    );
+    expect(section).toHaveTextContent('Supabase Storage');
+    expect(section).toHaveTextContent('While you are signed in');
+    expect(section).toHaveTextContent('records which posts you have watched for a couple of seconds');
+    expect(section).toHaveTextContent('only to order your feed');
+    expect(section).toHaveTextContent('deleted when you delete your account or when the post is deleted');
+    expect(section).toHaveTextContent(
+      'shrunk (re-encoded) on your device before they are uploaded, where your browser supports it',
+    );
+    expect(section).toHaveTextContent('a clip of up to 20 MB is uploaded as it is, and a larger clip is refused');
+    expect(section).toHaveTextContent('An MP4 is also kept as it is when shrinking would not make it smaller');
+    expectNoEmoji(section);
   });
 
   test('has a Reports part saying what is stored and who sees it', async () => {
@@ -307,10 +330,10 @@ describe('Privacy Policy', () => {
     expectNoEmoji(processors);
   });
 
-  test('privacy_sayNothingAboutPosts', async () => {
+  test('privacy_sayNothingAboutInstagramImport', async () => {
     renderApp('/privacy');
     await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' });
-    expect(screen.getByRole('main')).not.toHaveTextContent(/instagram|screenshot|caption|recipes from a post/i);
+    expect(screen.getByRole('main')).not.toHaveTextContent(/instagram|screenshot|recipes from a post/i);
   });
 
   test('has section headings as h2', async () => {
@@ -331,7 +354,7 @@ describe('Terms of Service', () => {
     renderApp('/terms');
     await screen.findByRole('heading', { level: 1, name: 'Terms of Service' });
     const section = document.getElementById('moderation')!;
-    expect(section).toHaveTextContent('Recipes and comments go live as soon as they are posted.');
+    expect(section).toHaveTextContent('Recipes, comments and video posts go live as soon as they are posted.');
     expect(section).toHaveTextContent('hidden after reports from other users');
     expect(section).toHaveTextContent('removed by an admin, who gives a reason');
     expect(screen.getByRole('main')).not.toHaveTextContent(/approved|approval|rejected|before they are public/i);
