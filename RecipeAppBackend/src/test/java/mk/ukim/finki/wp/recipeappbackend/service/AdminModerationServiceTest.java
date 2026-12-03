@@ -60,7 +60,7 @@ class AdminModerationServiceTest {
 
     private CommentParents parents() {
         return new CommentParents(commentRepository, recipeRepository, postRepository,
-                mock(RecipeVisibility.class), mock(PostVisibility.class));
+                mock(RecipeVisibility.class), mock(PostVisibility.class), mock(Blocks.class));
     }
 
     private Recipe recipe(User owner, RecipeStatus status) {
@@ -199,7 +199,7 @@ class AdminModerationServiceTest {
             when(repo.findForUpdateById(commentId)).thenReturn(Optional.of(comment));
 
             CommentParents parents = new CommentParents(repo, recipeRepository, postRepository,
-                    mock(RecipeVisibility.class), mock(PostVisibility.class));
+                    mock(RecipeVisibility.class), mock(PostVisibility.class), mock(Blocks.class));
             new AdminModerationService(recipeRepository, postRepository, repo, parents, events)
                     .removeComment(adminId, commentId, "Rude");
 

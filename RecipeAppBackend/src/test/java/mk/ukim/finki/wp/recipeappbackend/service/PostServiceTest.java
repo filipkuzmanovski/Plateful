@@ -100,7 +100,7 @@ class PostServiceTest {
             return p;
         });
         service = new PostService(posts, likes, saves, comments, recipes, users, new RecipeVideoPaths(BASE), new AvatarPaths("https://x/avatars"),
-                new PostVisibility(recipeVisibility), storage, events, usernameGuard, Clock.fixed(NOW, ZoneOffset.UTC));
+                new PostVisibility(recipeVisibility, mock(Blocks.class)), storage, events, usernameGuard, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static RecipeVideoCreateDto video() {

@@ -78,7 +78,7 @@ class ReportServiceTest {
         postRepository = mock(PostRepository.class);
         service = new ReportService(reportRepository, recipeRepository, postRepository,
                 new CommentParents(commentRepository, recipeRepository, postRepository,
-                        mock(RecipeVisibility.class), mock(PostVisibility.class)),
+                        mock(RecipeVisibility.class), mock(PostVisibility.class), mock(Blocks.class)),
                 usernameGuard, Clock.fixed(NOW, ZoneOffset.UTC));
 
         recipe = recipe(RecipeStatus.APPROVED, null);

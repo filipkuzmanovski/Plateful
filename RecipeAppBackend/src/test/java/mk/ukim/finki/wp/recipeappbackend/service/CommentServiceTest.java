@@ -13,6 +13,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
@@ -71,9 +72,9 @@ class CommentServiceTest {
         when(visibility.isAdmin(adminId)).thenReturn(true);
 
         postRepository = mock(PostRepository.class);
-        PostVisibility postVisibility = new PostVisibility(visibility);
+        PostVisibility postVisibility = new PostVisibility(visibility, new Blocks(mock(BlockRepository.class), visibility));
         CommentParents parents = new CommentParents(commentRepository, recipeRepository, postRepository,
-                visibility, postVisibility);
+                visibility, postVisibility, new Blocks(mock(BlockRepository.class), visibility));
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findById(any())).thenAnswer(inv -> Optional.of(User.builder().id(inv.getArgument(0)).build()));
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
@@ -333,7 +334,7 @@ class CommentServiceTest {
         when(commentRepository.findPostIdById(c.getId())).thenReturn(Optional.of(live.getId()));
         when(postRepository.findForUpdateById(live.getId())).thenReturn(Optional.of(live));
         CommentParents parents = new CommentParents(commentRepository, mock(RecipeRepository.class), postRepository,
-                visibility, new PostVisibility(visibility));
+                visibility, new PostVisibility(visibility, mock(Blocks.class)), mock(Blocks.class));
 
         assertThat(parents.lockParentThenComment(c.getId())).isSameAs(c);
 

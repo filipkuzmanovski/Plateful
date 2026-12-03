@@ -5,7 +5,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.BlockId;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserPreferencesRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
@@ -33,11 +35,15 @@ public class UserService {
     private final UserPreferencesRepository userPreferencesRepository;
     private final RetiredUsernameRepository retiredUsernameRepository;
     private final AvatarPaths avatarPaths;
+    private final Blocks blocks;
+    private final BlockRepository blockRepository;
 
     public UserService(UserRepository userRepository, RecipeRepository recipeRepository,
                        UserPreferencesRepository userPreferencesRepository,
                        RetiredUsernameRepository retiredUsernameRepository,
-                       AvatarPaths avatarPaths) {
+                       AvatarPaths avatarPaths, Blocks blocks, BlockRepository blockRepository) {
+        this.blocks = blocks;
+        this.blockRepository = blockRepository;
         this.avatarPaths = avatarPaths;
         this.retiredUsernameRepository = retiredUsernameRepository;
         this.userRepository = userRepository;
@@ -79,10 +85,17 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public ProfileDto getById(UUID id) {
-        return userRepository.findById(id)
-                .map(user -> ProfileDto.of(user, avatarPaths))
+    public ProfileDto getById(UUID viewerId, UUID id) {
+        User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
+        if (blocks.between(viewerId, id)) {
+            if (blockRepository.existsById(new BlockId(viewerId, id))) {
+                // The viewer blocked them: a stub so the viewer can unblock, with no avatar and no counts.
+                return new ProfileDto(id, user.getUsername(), null, 0, 0, false, true);
+            }
+            throw new ResourceNotFoundException("User", id); // they blocked the viewer
+        }
+        return ProfileDto.of(user, avatarPaths);
     }
 
     /**

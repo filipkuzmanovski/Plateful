@@ -59,7 +59,7 @@ class PostEngagementServiceTest {
         postService = mock(PostService.class);
         author = User.builder().id(USER_ID).firstName("Ana").lastName("Petrova").build();
         service = new PostEngagementService(posts, likes, saves, views,
-                new PostVisibility(mock(RecipeVisibility.class)), postService);
+                new PostVisibility(mock(RecipeVisibility.class), mock(Blocks.class)), postService);
         when(postService.toDtos(any(), any())).thenAnswer(inv -> ((List<Post>) inv.getArgument(0)).stream()
                 .map(p -> dto(p.getId())).toList());
     }

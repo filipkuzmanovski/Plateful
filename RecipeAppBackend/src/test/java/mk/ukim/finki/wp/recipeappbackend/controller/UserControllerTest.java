@@ -208,7 +208,7 @@ class UserControllerTest {
     @Test
     void getPublicProfile_anonymous_is200() throws Exception {
         UUID otherId = UUID.randomUUID();
-        when(userService.getById(otherId)).thenReturn(new ProfileDto(otherId, "bob", null, 0, 0, false, false));
+        when(userService.getById(any(), eq(otherId))).thenReturn(new ProfileDto(otherId, "bob", null, 0, 0, false, false));
 
         mockMvc.perform(get("/api/users/" + otherId))
                 .andExpect(status().isOk())

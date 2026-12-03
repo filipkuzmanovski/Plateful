@@ -6,6 +6,10 @@ import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.BlockId;
+import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RetiredUsernameRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserPreferencesRepository;
@@ -29,6 +33,8 @@ class UserServiceTest {
 
     private UserRepository userRepository;
     private RetiredUsernameRepository retiredRepository;
+    private Blocks blocks;
+    private BlockRepository blockRepository;
     private UserService service;
 
     private final UUID me = UUID.randomUUID();
@@ -38,8 +44,10 @@ class UserServiceTest {
     void setUp() {
         userRepository = mock(UserRepository.class);
         retiredRepository = mock(RetiredUsernameRepository.class);
+        blocks = mock(Blocks.class);
+        blockRepository = mock(BlockRepository.class);
         service = new UserService(userRepository, mock(RecipeRepository.class),
-                mock(UserPreferencesRepository.class), retiredRepository, new AvatarPaths("https://x/avatars"));
+                mock(UserPreferencesRepository.class), retiredRepository, new AvatarPaths("https://x/avatars"), blocks, blockRepository);
     }
 
     private User user(UUID id, String username) {
@@ -160,5 +168,42 @@ class UserServiceTest {
         assertThat(service.checkAvailable("Taken1")).isEqualTo(new UsernameAvailabilityDto(false, "taken"));
         assertThat(service.checkAvailable("old1")).isEqualTo(new UsernameAvailabilityDto(false, "taken"));
         assertThat(service.checkAvailable("fresh.one")).isEqualTo(new UsernameAvailabilityDto(true, null));
+    }
+
+    @Test
+    void getByIdWithoutBlockReturnsFullProfile() {
+        when(userRepository.findById(other)).thenReturn(Optional.of(user(other, "bob")));
+
+        ProfileDto dto = service.getById(me, other);
+
+        assertThat(dto.username()).isEqualTo("bob");
+        assertThat(dto.blockedByMe()).isFalse();
+    }
+
+    @Test
+    void getByIdWhenViewerBlockedThemReturnsStub() {
+        User bob = user(other, "bob");
+        bob.setAvatarPath("a/b.png");
+        when(userRepository.findById(other)).thenReturn(Optional.of(bob));
+        when(blocks.between(me, other)).thenReturn(true);
+        when(blockRepository.existsById(new BlockId(me, other))).thenReturn(true);
+
+        assertThat(service.getById(me, other)).isEqualTo(new ProfileDto(other, "bob", null, 0, 0, false, true));
+    }
+
+    @Test
+    void getByIdWhenTheyBlockedViewerIsNotFound() {
+        when(userRepository.findById(other)).thenReturn(Optional.of(user(other, "bob")));
+        when(blocks.between(me, other)).thenReturn(true);
+        when(blockRepository.existsById(new BlockId(me, other))).thenReturn(false);
+
+        assertThatThrownBy(() -> service.getById(me, other)).isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void getByIdAnonymousIsNotBlocked() {
+        when(userRepository.findById(other)).thenReturn(Optional.of(user(other, "bob")));
+
+        assertThat(service.getById(null, other).username()).isEqualTo("bob");
     }
 }

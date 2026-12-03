@@ -84,8 +84,8 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    public ProfileDto publicProfile(@PathVariable UUID id) {
-        return userService.getById(id);
+    public ProfileDto publicProfile(@OptionalCurrentUserId UUID viewerId, @PathVariable UUID id) {
+        return userService.getById(viewerId, id);
     }
 
     @GetMapping("/{id}/recipes")

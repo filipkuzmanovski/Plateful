@@ -24,21 +24,27 @@ public class CommentParents {
     private final PostRepository postRepository;
     private final RecipeVisibility recipeVisibility;
     private final PostVisibility postVisibility;
+    private final Blocks blocks;
 
     public CommentParents(RecipeCommentRepository commentRepository,
                           RecipeRepository recipeRepository,
                           PostRepository postRepository,
                           RecipeVisibility recipeVisibility,
-                          PostVisibility postVisibility) {
+                          PostVisibility postVisibility,
+                          Blocks blocks) {
         this.commentRepository = commentRepository;
         this.recipeRepository = recipeRepository;
         this.postRepository = postRepository;
         this.recipeVisibility = recipeVisibility;
         this.postVisibility = postVisibility;
+        this.blocks = blocks;
     }
 
-    /** Writes: an approved recipe, or a live post. */
+    /** Writes: an approved recipe, or a live post; never a comment by someone in a block with the viewer. */
     public void requireInteractable(RecipeComment comment, UUID viewerId) {
+        if (comment.getUser() != null && blocks.between(viewerId, comment.getUser().getId())) {
+            throw new ResourceNotFoundException("Comment", comment.getId());
+        }
         if (comment.getPost() != null) {
             postVisibility.requireLiveForInteraction(comment.getPost(), viewerId);
         } else {

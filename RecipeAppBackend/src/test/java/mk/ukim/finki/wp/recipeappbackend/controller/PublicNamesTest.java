@@ -20,6 +20,7 @@ import mk.ukim.finki.wp.recipeappbackend.service.PostService;
 import mk.ukim.finki.wp.recipeappbackend.service.RatingService;
 import mk.ukim.finki.wp.recipeappbackend.service.ReactionService;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeService;
+import mk.ukim.finki.wp.recipeappbackend.service.AvatarService;
 import mk.ukim.finki.wp.recipeappbackend.service.UserService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,6 +63,7 @@ class PublicNamesTest {
     @MockitoBean FeedService feedService;
     @MockitoBean PostEngagementService engagementService;
     @MockitoBean UserService userService;
+    @MockitoBean AvatarService avatarService;
     @MockitoBean JwtDecoder jwtDecoder;
     @MockitoBean MfaFactorLookup mfaFactorLookup;
 
@@ -179,7 +181,7 @@ class PublicNamesTest {
 
     @Test
     void publicProfile_showsUsernameOnly() throws Exception {
-        when(userService.getById(ID)).thenReturn(ProfileDto.of(person(null, null), AVATARS));
+        when(userService.getById(any(), eq(ID))).thenReturn(ProfileDto.of(person(null, null), AVATARS));
 
         String json = body("/api/users/" + ID);
         assertNoRealName(json);

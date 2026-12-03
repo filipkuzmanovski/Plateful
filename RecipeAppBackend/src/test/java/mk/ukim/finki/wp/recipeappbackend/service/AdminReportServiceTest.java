@@ -60,7 +60,7 @@ class AdminReportServiceTest {
         comments = mock(RecipeCommentRepository.class);
         posts = mock(PostRepository.class);
         service = new AdminReportService(reports, recipes, posts, comments,
-                new CommentParents(comments, recipes, posts, mock(RecipeVisibility.class), mock(PostVisibility.class)),
+                new CommentParents(comments, recipes, posts, mock(RecipeVisibility.class), mock(PostVisibility.class), mock(Blocks.class)),
                 new RecipeVideoPaths("https://x/recipe-videos"));
     }
 

@@ -12,6 +12,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeRatingCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
@@ -75,9 +76,9 @@ class InteractionReviewGuardTest {
         RecipeVisibility visibility = new RecipeVisibility(userRepository);
 
         PostRepository postRepository = mock(PostRepository.class);
-        PostVisibility postVisibility = new PostVisibility(visibility);
+        PostVisibility postVisibility = new PostVisibility(visibility, new Blocks(mock(BlockRepository.class), visibility));
         CommentParents parents = new CommentParents(commentRepository, recipeRepository, postRepository,
-                visibility, postVisibility);
+                visibility, postVisibility, new Blocks(mock(BlockRepository.class), visibility));
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
                 postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard);
         ratingService = new RatingService(ratingRepository, recipeRepository, visibility, new AvatarPaths("https://x/avatars"), usernameGuard);
