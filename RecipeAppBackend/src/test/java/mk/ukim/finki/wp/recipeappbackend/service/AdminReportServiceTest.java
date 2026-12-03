@@ -10,10 +10,12 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.repository.ContentReportRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -45,6 +47,7 @@ class AdminReportServiceTest {
     private RecipeRepository recipes;
     private RecipeCommentRepository comments;
     private PostRepository posts;
+    private UserRepository users;
     private AdminReportService service;
 
     private final UUID recipeId = UUID.randomUUID();
@@ -59,9 +62,10 @@ class AdminReportServiceTest {
         recipes = mock(RecipeRepository.class);
         comments = mock(RecipeCommentRepository.class);
         posts = mock(PostRepository.class);
-        service = new AdminReportService(reports, recipes, posts, comments,
+        users = mock(UserRepository.class);
+        service = new AdminReportService(reports, recipes, posts, comments, users,
                 new CommentParents(comments, recipes, posts, mock(RecipeVisibility.class), mock(PostVisibility.class), mock(Blocks.class)),
-                new RecipeVideoPaths("https://x/recipe-videos"));
+                new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"));
     }
 
     private static ContentReportRepository.QueueRow row(String kind, UUID id, long count) {
@@ -375,5 +379,119 @@ class AdminReportServiceTest {
         order.verify(posts).findForUpdateById(postId);
         order.verify(comments).findForUpdateById(commentId);
         order.verify(reports).dismissOpenForComment(commentId);
+    }
+
+    // ---- profiles (spec 4.7) ----
+
+    private final UUID profileId = UUID.randomUUID();
+
+    private ContentReport profileReport(String username, String avatarPath, OffsetDateTime at) {
+        return ContentReport.builder().id(UUID.randomUUID()).reporterId(reporterId).reportedUserId(profileId)
+                .reportedUsername(username).reportedAvatarPath(avatarPath)
+                .reason(ReportReason.OFFENSIVE).note("photo").createdAt(at).build();
+    }
+
+    private User profile(String username, String avatarPath) {
+        User u = User.builder().id(profileId).firstName("Tia").lastName("Target").email("t@example.test")
+                .username(username).avatarPath(avatarPath).build();
+        when(users.findAllById(List.of(profileId))).thenReturn(List.of(u));
+        return u;
+    }
+
+    @Test
+    void queue_profileItem_showsCurrentAndReportedNameAndPhoto_andTheRealName() {
+        when(reports.findQueue(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(row("profile", profileId, 2))));
+        profile("tia.now", profileId + "/new.webp");
+        when(reports.findOpenForUsers(List.of(profileId))).thenReturn(List.of(
+                profileReport("tia.old", profileId + "/old.webp", t0),
+                profileReport("tia.now", profileId + "/new.webp", t0.plusHours(1))));
+
+        ReportedItemDto item = service.queue(PageRequest.of(0, 20)).getContent().get(0);
+
+        assertThat(item.kind()).isEqualTo("profile");
+        assertThat(item.id()).isEqualTo(profileId);
+        assertThat(item.recipeId()).isNull();
+        assertThat(item.postId()).isNull();
+        assertThat(item.username()).isEqualTo("tia.now");
+        assertThat(item.avatarUrl()).isEqualTo("https://x/avatars/" + profileId + "/new.webp");
+        // the snapshot is the newest open report's, the one Remove photo compares against
+        assertThat(item.reportedUsername()).isEqualTo("tia.now");
+        assertThat(item.reportedAvatarUrl()).isEqualTo("https://x/avatars/" + profileId + "/new.webp");
+        assertThat(item.authorName()).isEqualTo("Tia Target");
+        assertThat(item.authorUsername()).isEqualTo("tia.now");
+        assertThat(item.hidden()).isFalse();
+        assertThat(item.openCount()).isEqualTo(2);
+        assertThat(item.reports()).hasSize(2);
+    }
+
+    @Test
+    void queue_profileItem_afterARename_showsBothNames() {
+        when(reports.findQueue(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(row("profile", profileId, 1))));
+        profile("tia.renamed", null);
+        when(reports.findOpenForUsers(List.of(profileId))).thenReturn(List.of(profileReport("tia.rude", null, t0)));
+
+        ReportedItemDto item = service.queue(PageRequest.of(0, 20)).getContent().get(0);
+
+        assertThat(item.username()).isEqualTo("tia.renamed");
+        assertThat(item.reportedUsername()).isEqualTo("tia.rude");
+        assertThat(item.avatarUrl()).isNull();
+        assertThat(item.reportedAvatarUrl()).isNull();
+    }
+
+    @Test
+    void queue_nonProfileItems_haveNoProfileFields() {
+        when(reports.findQueue(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(row("recipe", recipeId, 1))));
+        when(recipes.findWithAuthorByIdIn(any())).thenReturn(List.of(Recipe.builder().id(recipeId).title("T").build()));
+
+        ReportedItemDto item = service.queue(PageRequest.of(0, 20)).getContent().get(0);
+
+        assertThat(item.username()).isNull();
+        assertThat(item.avatarUrl()).isNull();
+        assertThat(item.reportedUsername()).isNull();
+        assertThat(item.reportedAvatarUrl()).isNull();
+        verify(users, never()).findAllById(any());
+        verify(reports, never()).findOpenForUsers(anyCollection());
+    }
+
+    @Test
+    void queue_profileItemJson_hasNoFirstOrLastNameField_andNoReporter() {
+        when(reports.findQueue(any(Pageable.class))).thenReturn(new PageImpl<>(List.of(row("profile", profileId, 1))));
+        profile("tia", null);
+        when(reports.findOpenForUsers(List.of(profileId))).thenReturn(List.of(profileReport("tia", null, t0)));
+
+        String json = JsonMapper.builder().build()
+                .writeValueAsString(service.queue(PageRequest.of(0, 20)).getContent());
+
+        assertThat(json).doesNotContain("firstName").doesNotContain("lastName")
+                .doesNotContainIgnoringCase("reporter").doesNotContain(reporterId.toString());
+    }
+
+    @Test
+    void dismissProfile_locksTheUserThenClosesTheOpenReports() {
+        when(users.findForUpdateById(profileId)).thenReturn(Optional.of(User.builder().id(profileId).build()));
+        when(reports.dismissOpenForUser(profileId)).thenReturn(2);
+
+        service.dismissProfile(profileId);
+
+        var order = inOrder(users, reports);
+        order.verify(users).findForUpdateById(profileId);
+        order.verify(reports).dismissOpenForUser(profileId);
+        verify(users, never()).save(any());
+    }
+
+    @Test
+    void dismissProfile_withoutOpenReports_is404() {
+        when(users.findForUpdateById(profileId)).thenReturn(Optional.of(User.builder().id(profileId).build()));
+        when(reports.dismissOpenForUser(profileId)).thenReturn(0);
+
+        assertThatThrownBy(() -> service.dismissProfile(profileId)).isExactlyInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void dismissProfile_unknownUser_is404() {
+        when(users.findForUpdateById(profileId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.dismissProfile(profileId)).isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reports, never()).dismissOpenForUser(any());
     }
 }

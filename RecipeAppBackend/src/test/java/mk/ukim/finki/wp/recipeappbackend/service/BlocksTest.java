@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.model.entities.BlockId;
 import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -61,5 +62,22 @@ class BlocksTest {
         assertThat(blocks.viewerForQueries(admin)).isNull();
         assertThat(blocks.viewerForQueries(null)).isNull();
         assertThat(blocks.viewerForQueries(viewer)).isEqualTo(viewer);
+    }
+
+    @Test
+    void blockedByIsOneDirectionOnly() {
+        when(repository.existsById(new BlockId(other, viewer))).thenReturn(true);
+
+        assertThat(blocks.blockedBy(viewer, other)).isTrue();
+        assertThat(blocks.blockedBy(other, viewer)).isFalse();
+    }
+
+    @Test
+    void blockedByExemptsAdminsAnonymousAndSelf() {
+        when(repository.existsById(new BlockId(other, admin))).thenReturn(true);
+
+        assertThat(blocks.blockedBy(admin, other)).isFalse();
+        assertThat(blocks.blockedBy(null, other)).isFalse();
+        assertThat(blocks.blockedBy(viewer, viewer)).isFalse();
     }
 }

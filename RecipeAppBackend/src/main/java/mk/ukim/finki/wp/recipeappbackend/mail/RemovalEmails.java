@@ -1,6 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.mail;
 
-/** The exact author-facing copy for admin removals. Pure text, no I/O. */
+/** The exact author-facing copy for admin removals and profile actions. Pure text, no I/O. */
 final class RemovalEmails {
 
     static final int MAX_EXCERPT = 200;
@@ -65,6 +65,37 @@ final class RemovalEmails {
                         + "Reason: " + reason + "\n"
                         + "\n"
                         + "Your comment: \"" + excerpt(commentText) + "\"\n"
+                        + "\n"
+                        + "If you think this was a mistake, reply to this email.\n"
+                        + "\n"
+                        + ReviewEmails.SIGN_OFF);
+    }
+
+    /** A profile photo an admin removed after a report (spec 4.7). */
+    static ReviewEmails.Email photoRemoved(String reason) {
+        return new ReviewEmails.Email(
+                "Your profile photo was removed from Plateful",
+                "Your profile photo was removed from Plateful by an admin.\n"
+                        + "\n"
+                        + "Reason: " + reason + "\n"
+                        + "\n"
+                        + "You can upload a new photo from your profile.\n"
+                        + "\n"
+                        + "If you think this was a mistake, reply to this email.\n"
+                        + "\n"
+                        + ReviewEmails.SIGN_OFF);
+    }
+
+    /** A username an admin reset after a report (spec 4.7). A null old name (they had none) is left out. */
+    static ReviewEmails.Email usernameReset(String oldName, String reason) {
+        return new ReviewEmails.Email(
+                "Your Plateful username was reset",
+                "Your username" + (oldName != null ? " @" + oldName : "") + " was reset by an admin.\n"
+                        + "\n"
+                        + "Reason: " + reason + "\n"
+                        + "\n"
+                        + "You'll be asked to pick a new username the next time you open Plateful. "
+                        + "The old one can't be used again.\n"
                         + "\n"
                         + "If you think this was a mistake, reply to this email.\n"
                         + "\n"

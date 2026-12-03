@@ -13,6 +13,7 @@ public class ReportException extends RuntimeException {
     public static final String ALREADY_REPORTED = "already_reported";
     public static final String REPORT_LIMIT = "report_limit";
     public static final String ALREADY_HANDLED = "already_handled";
+    public static final String PHOTO_CHANGED = "photo_changed";
 
     private final HttpStatus status;
     private final String code;
@@ -43,6 +44,11 @@ public class ReportException extends RuntimeException {
     /** An admin dismissed an item that has no open reports (someone else got there first). */
     public static ReportException alreadyHandled() {
         return new ReportException(HttpStatus.CONFLICT, ALREADY_HANDLED, "These reports were already handled.");
+    }
+
+    /** Remove photo on a profile whose photo is no longer the one the newest open report saw (spec 4.7). */
+    public static ReportException photoChanged() {
+        return new ReportException(HttpStatus.CONFLICT, PHOTO_CHANGED, "The photo has changed since this report.");
     }
 
     public HttpStatus getStatus() {
