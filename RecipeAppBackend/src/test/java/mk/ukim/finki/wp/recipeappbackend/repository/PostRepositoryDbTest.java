@@ -178,7 +178,7 @@ class PostRepositoryDbTest {
         jdbc.update("INSERT INTO comment_reactions (comment_id, user_id, is_like) VALUES (?, ?, true)",
                 postComment, otherId);
 
-        var shown = comments.findShownByRecipeId(recipeId, otherId, PageRequest.of(0, 50));
+        var shown = comments.findShownByRecipeId(recipeId, otherId, otherId, PageRequest.of(0, 50));
         var mine = reactions.findMyReactionsForRecipe(recipeId, otherId);
 
         assertThat(shown.getContent()).extracting(c -> c.getId()).containsExactly(recipeComment);
@@ -229,14 +229,14 @@ class PostRepositoryDbTest {
     // Group 0 rows of the first page, keeping only fixture ids; real posts are older, so fixtures lead the page.
     // The group filter matters when the live table holds few posts: then watched (group 1) rows fit on the page too.
     private List<UUID> firstPage(UUID viewer, OffsetDateTime session, List<UUID> mine) {
-        return posts.feedPage(viewer, session, false, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
+        return posts.feedPage(viewer, viewer, session, false, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
                 new UUID(0, 0), 11).stream().filter(row -> row.getGrp() == 0)
                 .map(FeedRow::getId).filter(mine::contains).toList();
     }
 
     // Everything after the last possible unwatched row, so only watched (group 1) rows come back.
     private List<FeedRow> watchedOnly(UUID viewer, OffsetDateTime session) {
-        return posts.feedPage(viewer, session, true, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
+        return posts.feedPage(viewer, viewer, session, true, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
                 new UUID(0, 0), 11);
     }
 
@@ -289,7 +289,7 @@ class PostRepositoryDbTest {
         jdbc.update("INSERT INTO post_saves (user_id, post_id) VALUES (?, ?)", otherId, live);
         jdbc.update("INSERT INTO post_saves (user_id, post_id) VALUES (?, ?)", otherId, hidden);
 
-        var page = saves.findLiveByUserId(otherId, PageRequest.of(0, 12));
+        var page = saves.findLiveByUserId(otherId, otherId, PageRequest.of(0, 12));
 
         assertThat(page.getContent()).extracting(PostSave::getPost).extracting(p -> p.getId())
                 .containsExactly(live);

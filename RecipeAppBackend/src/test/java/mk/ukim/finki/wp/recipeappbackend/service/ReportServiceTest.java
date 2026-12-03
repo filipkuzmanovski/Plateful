@@ -65,6 +65,7 @@ class ReportServiceTest {
     private RecipeRepository recipeRepository;
     private RecipeCommentRepository commentRepository;
     private PostRepository postRepository;
+    private Blocks blocks;
     private ReportService service;
 
     private Recipe recipe;
@@ -76,10 +77,11 @@ class ReportServiceTest {
         recipeRepository = mock(RecipeRepository.class);
         commentRepository = mock(RecipeCommentRepository.class);
         postRepository = mock(PostRepository.class);
+        blocks = mock(Blocks.class);
         service = new ReportService(reportRepository, recipeRepository, postRepository,
                 new CommentParents(commentRepository, recipeRepository, postRepository,
                         mock(RecipeVisibility.class), mock(PostVisibility.class), mock(Blocks.class)),
-                usernameGuard, Clock.fixed(NOW, ZoneOffset.UTC));
+                usernameGuard, blocks, Clock.fixed(NOW, ZoneOffset.UTC));
 
         recipe = recipe(RecipeStatus.APPROVED, null);
         comment = comment(recipe, null);
@@ -671,6 +673,47 @@ class ReportServiceTest {
         assertThatThrownBy(() -> service.report(reporterId, commentReport(c.getId())))
                 .isExactlyInstanceOf(ResourceNotFoundException.class);
         verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    // ---- blocks (spec 4.5): the other person's post or comment is the plain 404 ----
+
+    @Test
+    void reportPost_byAuthorInABlock_is404() {
+        Post p = post(null);
+        when(blocks.between(reporterId, authorId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.report(reporterId, postReport(p.getId())))
+                .isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportComment_byAuthorInABlock_is404() {
+        when(blocks.between(reporterId, commenterId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.report(reporterId, commentReport(comment.getId())))
+                .isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportPostComment_onPostOfSomeoneInABlock_is404() {
+        RecipeComment c = postComment(post(null), null);
+        when(blocks.between(reporterId, authorId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.report(reporterId, commentReport(c.getId())))
+                .isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportRecipe_ofSomeoneInABlock_isStillAllowed() {
+        // recipes stay visible across a block (spec 4.5 non-goal), so they stay reportable
+        when(blocks.between(any(), any())).thenReturn(true);
+
+        service.report(reporterId, recipeReport(recipe.getId()));
+
+        assertThat(savedReport().getRecipeId()).isEqualTo(recipe.getId());
     }
 
     @Test

@@ -82,7 +82,7 @@ class CookbookServiceTest {
                 new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 visibility,
                 likes,
-                mock(NutritionEstimates.class), usernameGuard);
+                mock(NutritionEstimates.class), usernameGuard, mock(Blocks.class));
         SavedRecipeService saved = new SavedRecipeService(mock(SavedRecipeRepository.class), recipes, recipeService,
                 visibility);
         service = new CookbookService(cookbooks, chapters, likes, recipes, users, saved);

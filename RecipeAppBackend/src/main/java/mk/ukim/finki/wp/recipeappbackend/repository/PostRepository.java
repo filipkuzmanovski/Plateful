@@ -26,9 +26,28 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     // the rolling daily posting limit
     long countByUserIdAndCreatedAtAfter(UUID userId, OffsetDateTime after);
 
-    // someone else's profile: live posts only, newest first (id breaks ties so paging is stable)
+    // Someone else's profile: live posts only, newest first (id breaks ties so paging is stable). A non-null
+    // :blockViewer in a block with the author gets nothing (spec 4.5); the service answers 404 before that.
+    // A null :blockViewer (admins, anonymous) makes every comparison in the subquery unknown, so NOT EXISTS
+    // holds and nothing is filtered.
     @EntityGraph(attributePaths = {"user", "recipe"})
-    Page<Post> findByUserIdAndHiddenAtIsNullOrderByCreatedAtDescIdDesc(UUID userId, Pageable pageable);
+    @Query(value = """
+            SELECT p FROM Post p
+            WHERE p.user.id = :userId AND p.hiddenAt IS NULL
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = p.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = p.user.id))
+            ORDER BY p.createdAt DESC, p.id DESC
+            """, countQuery = """
+            SELECT COUNT(p) FROM Post p
+            WHERE p.user.id = :userId AND p.hiddenAt IS NULL
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = p.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = p.user.id))
+            """)
+    Page<Post> findLiveByUserId(@Param("userId") UUID userId,
+                                @Param("blockViewer") UUID blockViewer,
+                                Pageable pageable);
 
     // the owner's own list: hidden posts included
     @EntityGraph(attributePaths = {"user", "recipe"})
@@ -43,7 +62,8 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
      * One feed page plus one lookahead row (:limit is the page size plus one): live posts created up to :session, unwatched (group 0) before
      * watched (group 1), newest first, after the cursor when :hasCursor. A view counts as watched only when
      * seen_at < :session, so a view recorded during the visit leaves the post in group 0. The cursor arguments
-     * are ignored (but must be non-null) when :hasCursor is false.
+     * are ignored (but must be non-null) when :hasCursor is false. A non-null :blockViewer leaves out posts by
+     * anyone in a block with that person, either direction (spec 4.5); null (admins, signed out) filters nothing.
      */
     @Query(nativeQuery = true, value = """
             WITH f AS (
@@ -52,6 +72,10 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
               FROM posts p
               LEFT JOIN post_views v ON v.post_id = p.id AND v.user_id = :viewer
               WHERE p.hidden_at IS NULL AND p.created_at <= :session
+                AND (CAST(:blockViewer AS uuid) IS NULL OR NOT EXISTS (
+                      SELECT 1 FROM blocks b
+                      WHERE (b.blocker_id = CAST(:blockViewer AS uuid) AND b.blocked_id = p.user_id)
+                         OR (b.blocked_id = CAST(:blockViewer AS uuid) AND b.blocker_id = p.user_id)))
             )
             SELECT id, grp, CAST(floor(extract(epoch FROM created_at) * 1000000) AS bigint) AS created
             FROM f
@@ -62,6 +86,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             LIMIT :limit
             """)
     List<FeedRow> feedPage(@Param("viewer") UUID viewer,
+                           @Param("blockViewer") UUID blockViewer,
                            @Param("session") OffsetDateTime session,
                            @Param("hasCursor") boolean hasCursor,
                            @Param("cGroup") int cGroup,

@@ -35,16 +35,18 @@ public class FeedService {
 
     private final PostRepository postRepository;
     private final PostService postService;
+    private final Blocks blocks;
     private final Clock clock;
 
     @Autowired
-    public FeedService(PostRepository postRepository, PostService postService) {
-        this(postRepository, postService, Clock.systemUTC());
+    public FeedService(PostRepository postRepository, PostService postService, Blocks blocks) {
+        this(postRepository, postService, blocks, Clock.systemUTC());
     }
 
-    FeedService(PostRepository postRepository, PostService postService, Clock clock) {
+    FeedService(PostRepository postRepository, PostService postService, Blocks blocks, Clock clock) {
         this.postRepository = postRepository;
         this.postService = postService;
+        this.blocks = blocks;
         this.clock = clock;
     }
 
@@ -59,7 +61,9 @@ public class FeedService {
         FeedCursor from = cursor == null || cursor.isBlank() ? null : FeedCursor.decode(cursor);
         // Signed out: a viewer with no views, so every post is unwatched and the order is newest first.
         UUID queryViewer = viewerId == null ? UUID.randomUUID() : viewerId;
-        List<FeedRow> rows = postRepository.feedPage(queryViewer, session,
+        // Posts by anyone in a block with the viewer are left out in the query, so pages stay full (spec 4.5).
+        // Signed out and admins: null, no filter.
+        List<FeedRow> rows = postRepository.feedPage(queryViewer, blocks.viewerForQueries(viewerId), session,
                 from != null,
                 from == null ? 0 : from.group(),
                 from == null ? EPOCH : from.createdAt(),

@@ -130,6 +130,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** A comment on the recipe or post of someone in a block with the commenter: 403 with code "comment_blocked". */
+    @ExceptionHandler(CommentBlockedException.class)
+    ProblemDetail handleCommentBlocked(CommentBlockedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setProperty("code", "comment_blocked");
+        return problem;
+    }
+
     /** An avatar path that is not the caller's own uploaded image: 400 with code "invalid_avatar". */
     @ExceptionHandler(InvalidAvatarException.class)
     ProblemDetail handleInvalidAvatar(InvalidAvatarException ex) {

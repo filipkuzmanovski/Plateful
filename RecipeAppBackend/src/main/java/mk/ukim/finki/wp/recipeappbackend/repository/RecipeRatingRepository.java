@@ -22,8 +22,26 @@ public interface RecipeRatingRepository extends JpaRepository<RecipeRating, UUID
     // DTO that calls getUser() — with a plain LAZY @ManyToOne that fired ONE
     // extra SELECT per row (20 ratings = 21 queries). @EntityGraph tells JPA
     // to JOIN-fetch the user in the same query as the page itself.
+    // A non-null :blockViewer leaves out ratings by anyone in a block with that person, either direction
+    // (spec 4.5); the average stays global. A null :blockViewer (admins, anonymous) filters nothing: every
+    // comparison in the subquery is unknown, so NOT EXISTS holds.
     @EntityGraph(attributePaths = "user")
-    Page<RecipeRating> findByRecipeId(UUID recipeId, Pageable pageable);
+    @Query(value = """
+            SELECT r FROM RecipeRating r
+            WHERE r.recipe.id = :recipeId
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = r.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = r.user.id))
+            """, countQuery = """
+            SELECT COUNT(r) FROM RecipeRating r
+            WHERE r.recipe.id = :recipeId
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = r.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = r.user.id))
+            """)
+    Page<RecipeRating> findShownByRecipeId(@Param("recipeId") UUID recipeId,
+                                           @Param("blockViewer") UUID blockViewer,
+                                           Pageable pageable);
 
     // Still useful for reads (e.g. "what did *I* rate this recipe?"), but no
     // longer the write path — see upsertRating() below.

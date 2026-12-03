@@ -60,7 +60,7 @@ class RecipeServiceEstimateTest {
                 mock(RecipeCommentRepository.class), mock(UserRepository.class), new CuisineCatalog(),
                 photoRepository, new RecipePhotoPaths("https://x/recipe-photos"),
                 new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"), visibility, mock(RecipeLikeRepository.class),
-                estimates, usernameGuard);
+                estimates, usernameGuard, mock(Blocks.class));
         User owner = User.builder().id(userId).build();
         recipe = Recipe.builder().id(recipeId).user(owner).title("Soup").status(RecipeStatus.APPROVED)
                 .servings(4).build();

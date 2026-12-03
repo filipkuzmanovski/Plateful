@@ -76,13 +76,17 @@ class InteractionReviewGuardTest {
         RecipeVisibility visibility = new RecipeVisibility(userRepository);
 
         PostRepository postRepository = mock(PostRepository.class);
-        PostVisibility postVisibility = new PostVisibility(visibility, new Blocks(mock(BlockRepository.class), visibility));
+        Blocks blocks = new Blocks(mock(BlockRepository.class), visibility);
+        PostVisibility postVisibility = new PostVisibility(visibility, blocks);
         CommentParents parents = new CommentParents(commentRepository, recipeRepository, postRepository,
-                visibility, postVisibility, new Blocks(mock(BlockRepository.class), visibility));
+                visibility, postVisibility, blocks);
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
-                postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard);
-        ratingService = new RatingService(ratingRepository, recipeRepository, visibility, new AvatarPaths("https://x/avatars"), usernameGuard);
-        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard);
+                postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard,
+                blocks);
+        ratingService = new RatingService(ratingRepository, recipeRepository, visibility,
+                new AvatarPaths("https://x/avatars"), usernameGuard, blocks);
+        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents,
+                new AvatarPaths("https://x/avatars"), usernameGuard, blocks);
 
         pending = recipe(RecipeStatus.PENDING, false);
         pendingAfterApproval = recipe(RecipeStatus.PENDING, true);
@@ -93,9 +97,9 @@ class InteractionReviewGuardTest {
 
         when(userRepository.findById(authorId)).thenReturn(Optional.of(User.builder().id(authorId).build()));
         when(commentRepository.findByRecipeIdOrderByCreatedAtDesc(any(), any())).thenReturn(Page.empty());
-        when(commentRepository.findShownByRecipeId(any(), any(), any())).thenReturn(Page.empty());
-        when(ratingRepository.findByRecipeId(any(), any())).thenReturn(Page.empty());
-        when(reactionRepository.findByCommentId(any(), any())).thenReturn(Page.empty());
+        when(commentRepository.findShownByRecipeId(any(), any(), any(), any())).thenReturn(Page.empty());
+        when(ratingRepository.findShownByRecipeId(any(), any(), any())).thenReturn(Page.empty());
+        when(reactionRepository.findShownByCommentId(any(), any(), any())).thenReturn(Page.empty());
         when(commentRepository.save(any(RecipeComment.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 

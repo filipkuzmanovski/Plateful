@@ -76,6 +76,7 @@ public class RecipeService {
     private final RecipeLikeRepository likeRepository;
     private final NutritionEstimates estimates;
     private final UsernameGuard usernameGuard;
+    private final Blocks blocks;
 
     public RecipeService(RecipeRepository recipeRepository,
                          RecipeIngredientRepository ingredientRepository,
@@ -90,7 +91,8 @@ public class RecipeService {
                          RecipeVisibility visibility,
                          RecipeLikeRepository likeRepository,
                          NutritionEstimates estimates,
-                         UsernameGuard usernameGuard) {
+                         UsernameGuard usernameGuard,
+                         Blocks blocks) {
         this.recipeRepository = recipeRepository;
         this.ingredientRepository = ingredientRepository;
         this.ratingRepository = ratingRepository;
@@ -105,6 +107,7 @@ public class RecipeService {
         this.likeRepository = likeRepository;
         this.estimates = estimates;
         this.usernameGuard = usernameGuard;
+        this.blocks = blocks;
     }
 
     /**
@@ -194,10 +197,14 @@ public class RecipeService {
 
     /**
      * "Recipes by this user" — profile page, same batched assembly. The author and admins see every
-     * status, each with its review block; everyone else (viewerId may be null) sees approved only.
+     * status, each with its review block; everyone else (viewerId may be null) sees approved only. Across a
+     * block, either direction, the list is a 404 like the profile (spec 4.5; admins exempt).
      */
     @Transactional(readOnly = true)
     public Page<RecipeDisplayDto> getByAuthor(UUID authorId, UUID viewerId, Pageable pageable) {
+        if (blocks.between(viewerId, authorId)) {
+            throw new ResourceNotFoundException("User", authorId);
+        }
         boolean seesAll = authorId.equals(viewerId) || visibility.isAdmin(viewerId);
         if (!seesAll) {
             return toDisplayPage(recipeRepository.findByUserIdAndStatusAndHiddenAtIsNull(authorId, RecipeStatus.APPROVED, pageable));

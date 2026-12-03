@@ -70,7 +70,7 @@ class LikeServiceTest {
                 new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 visibility,
                 likeRepository,
-                mock(NutritionEstimates.class), usernameGuard);
+                mock(NutritionEstimates.class), usernameGuard, mock(Blocks.class));
         SavedRecipeService saved = new SavedRecipeService(mock(SavedRecipeRepository.class), recipeRepository,
                 recipeService, visibility);
         service = new LikeService(likeRepository, recipeRepository, visibility, saved);

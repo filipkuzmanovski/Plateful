@@ -1,6 +1,7 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
 import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
+import mk.ukim.finki.wp.recipeappbackend.exception.CommentBlockedException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeCommentCreateDto;
@@ -51,6 +52,7 @@ public class CommentService {
     private final CommentParents parents;
     private final AvatarPaths avatarPaths;
     private final UsernameGuard usernameGuard;
+    private final Blocks blocks;
 
     public CommentService(RecipeCommentRepository commentRepository,
                           CommentReactionRepository reactionRepository,
@@ -61,7 +63,8 @@ public class CommentService {
                           PostVisibility postVisibility,
                           CommentParents parents,
                           AvatarPaths avatarPaths,
-                          UsernameGuard usernameGuard) {
+                          UsernameGuard usernameGuard,
+                          Blocks blocks) {
         this.commentRepository = commentRepository;
         this.reactionRepository = reactionRepository;
         this.recipeRepository = recipeRepository;
@@ -72,6 +75,7 @@ public class CommentService {
         this.parents = parents;
         this.avatarPaths = avatarPaths;
         this.usernameGuard = usernameGuard;
+        this.blocks = blocks;
     }
 
     @Transactional
@@ -79,6 +83,7 @@ public class CommentService {
         usernameGuard.require(userId);
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipe", recipeId));
+        requireNoBlockWithOwner(recipe.getUser(), userId);
         visibility.requireApprovedForInteraction(recipe, userId);
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
@@ -91,11 +96,23 @@ public class CommentService {
         usernameGuard.require(userId);
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
+        // Before the live check: that check also refuses a block, as the plain 404, and the spec wants the 403.
+        requireNoBlockWithOwner(post.getUser(), userId);
         postVisibility.requireLiveForInteraction(post, userId);
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         RecipeComment saved = commentRepository.save(dto.toEntity(post, author));
         return RecipeCommentDisplayDto.fromEntity(saved, 0, 0, avatarPaths);
+    }
+
+    /**
+     * Spec 4.5: nobody comments on the recipe or post of someone in a block with them (403 comment_blocked).
+     * Admins are exempt ({@link Blocks#between}); an imported recipe has no owner, so it never blocks.
+     */
+    private void requireNoBlockWithOwner(User owner, UUID commenterId) {
+        if (owner != null && blocks.between(commenterId, owner.getId())) {
+            throw new CommentBlockedException();
+        }
     }
 
     /** Author-only. */
@@ -146,14 +163,15 @@ public class CommentService {
      * Paged comments with like/dislike counts. Fixed query count per page:
      * comments (+authors via @EntityGraph) in one, reaction summary GROUP BY
      * in one — never per-comment queries (see N+1 BUGFIX notes in the repos).
-     * Admins get every comment; anyone else gets the shown ones plus their own hidden ones.
+     * Admins get every comment; anyone else gets the shown ones plus their own hidden ones, minus those by
+     * people in a block with them (spec 4.5).
      */
     @Transactional(readOnly = true)
     public Page<RecipeCommentDisplayDto> getForRecipe(UUID viewerId, UUID recipeId, Pageable pageable) {
         requireVisibleRecipe(viewerId, recipeId);
         Page<RecipeComment> page = visibility.isAdmin(viewerId)
                 ? commentRepository.findByRecipeIdOrderByCreatedAtDesc(recipeId, pageable)
-                : commentRepository.findShownByRecipeId(recipeId, viewerId, pageable);
+                : commentRepository.findShownByRecipeId(recipeId, viewerId, blocks.viewerForQueries(viewerId), pageable);
 
         return withCounts(page);
     }
@@ -180,7 +198,7 @@ public class CommentService {
         requireVisiblePost(viewerId, postId);
         Page<RecipeComment> page = visibility.isAdmin(viewerId)
                 ? commentRepository.findByPostIdOrderByCreatedAtDesc(postId, pageable)
-                : commentRepository.findShownByPostId(postId, viewerId, pageable);
+                : commentRepository.findShownByPostId(postId, viewerId, blocks.viewerForQueries(viewerId), pageable);
         return withCounts(page);
     }
 

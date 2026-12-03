@@ -1,12 +1,14 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
 import mk.ukim.finki.wp.recipeappbackend.exception.PostUnavailableException;
+import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.PostDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.PostLikeId;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.PostSave;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.PostSaveId;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostSaveRepository;
@@ -39,6 +41,7 @@ class PostEngagementServiceTest {
 
     private static final UUID USER_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID OTHER_ID = UUID.fromString("99999999-9999-9999-9999-999999999999");
+    private static final UUID ADMIN_ID = UUID.fromString("44444444-4444-4444-4444-444444444444");
     private static final UUID POST_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
     private static final OffsetDateTime NOW = OffsetDateTime.of(2026, 11, 8, 12, 0, 0, 0, ZoneOffset.UTC);
 
@@ -47,6 +50,7 @@ class PostEngagementServiceTest {
     private PostSaveRepository saves;
     private PostViewRepository views;
     private PostService postService;
+    private BlockRepository blockRepository;
     private PostEngagementService service;
     private User author;
 
@@ -58,8 +62,12 @@ class PostEngagementServiceTest {
         views = mock(PostViewRepository.class);
         postService = mock(PostService.class);
         author = User.builder().id(USER_ID).firstName("Ana").lastName("Petrova").build();
+        blockRepository = mock(BlockRepository.class);
+        RecipeVisibility recipeVisibility = mock(RecipeVisibility.class);
+        when(recipeVisibility.isAdmin(ADMIN_ID)).thenReturn(true);
+        Blocks blocks = new Blocks(blockRepository, recipeVisibility);
         service = new PostEngagementService(posts, likes, saves, views,
-                new PostVisibility(mock(RecipeVisibility.class), mock(Blocks.class)), postService);
+                new PostVisibility(recipeVisibility, blocks), postService, blocks);
         when(postService.toDtos(any(), any())).thenAnswer(inv -> ((List<Post>) inv.getArgument(0)).stream()
                 .map(p -> dto(p.getId())).toList());
     }
@@ -140,7 +148,7 @@ class PostEngagementServiceTest {
         liveSave.setPost(post(POST_ID, false));
         PostSave hiddenSave = new PostSave();
         hiddenSave.setPost(post(UUID.randomUUID(), true)); // hidden since the query ran
-        when(saves.findLiveByUserId(USER_ID, pageable))
+        when(saves.findLiveByUserId(USER_ID, USER_ID, pageable))
                 .thenReturn(new PageImpl<>(List.of(liveSave, hiddenSave), pageable, 2));
 
         Page<PostDto> page = service.savedPosts(USER_ID, pageable);
@@ -153,8 +161,7 @@ class PostEngagementServiceTest {
         Pageable pageable = PageRequest.of(0, 12);
         when(posts.findByUserIdOrderByCreatedAtDescIdDesc(USER_ID, pageable))
                 .thenReturn(new PageImpl<>(List.of(post(POST_ID, true)), pageable, 1));
-        when(posts.findByUserIdAndHiddenAtIsNullOrderByCreatedAtDescIdDesc(USER_ID, pageable))
-                .thenReturn(new PageImpl<>(List.of(), pageable, 0));
+        when(posts.findLiveByUserId(any(), any(), any())).thenReturn(new PageImpl<>(List.of(), pageable, 0));
 
         Page<PostDto> own = service.profilePosts(USER_ID, USER_ID, pageable);
         Page<PostDto> stranger = service.profilePosts(OTHER_ID, USER_ID, pageable);
@@ -165,6 +172,55 @@ class PostEngagementServiceTest {
         assertThat(stranger.getContent()).isEmpty();
         assertThat(anonymous.getContent()).isEmpty();
         verify(posts, times(1)).findByUserIdOrderByCreatedAtDescIdDesc(USER_ID, pageable);
-        verify(posts, times(2)).findByUserIdAndHiddenAtIsNullOrderByCreatedAtDescIdDesc(USER_ID, pageable);
+        verify(posts).findLiveByUserId(USER_ID, OTHER_ID, pageable);
+        verify(posts).findLiveByUserId(USER_ID, null, pageable);
+    }
+
+    // ---- blocks (spec 4.5) ----
+
+    @Test
+    void likeSaveAndView_acrossABlock_areUnavailable() {
+        postExists(false);
+        when(blockRepository.existsBetween(OTHER_ID, USER_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.like(OTHER_ID, POST_ID)).isInstanceOf(PostUnavailableException.class);
+        assertThatThrownBy(() -> service.save(OTHER_ID, POST_ID)).isInstanceOf(PostUnavailableException.class);
+        assertThatThrownBy(() -> service.view(OTHER_ID, POST_ID)).isInstanceOf(PostUnavailableException.class);
+
+        verifyNoInteractions(likes, saves, views);
+    }
+
+    @Test
+    void savedPosts_filterBlocksForTheOwner_butNotForAnAdmin() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(saves.findLiveByUserId(any(), any(), any())).thenReturn(Page.empty());
+
+        service.savedPosts(OTHER_ID, pageable);
+        service.savedPosts(ADMIN_ID, pageable);
+
+        verify(saves).findLiveByUserId(OTHER_ID, OTHER_ID, pageable);
+        verify(saves).findLiveByUserId(ADMIN_ID, null, pageable);
+    }
+
+    @Test
+    void profilePosts_acrossABlock_isNotFound_inEitherDirection() {
+        Pageable pageable = PageRequest.of(0, 12);
+        // one row covers both directions: existsBetween is symmetric
+        when(blockRepository.existsBetween(OTHER_ID, USER_ID)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.profilePosts(OTHER_ID, USER_ID, pageable))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verifyNoInteractions(postService);
+    }
+
+    @Test
+    void profilePosts_forAnAdmin_ignoresBlocks() {
+        Pageable pageable = PageRequest.of(0, 12);
+        when(blockRepository.existsBetween(any(), any())).thenReturn(true);
+        when(posts.findLiveByUserId(any(), any(), any())).thenReturn(Page.empty());
+
+        service.profilePosts(ADMIN_ID, USER_ID, pageable);
+
+        verify(posts).findLiveByUserId(USER_ID, null, pageable);
     }
 }

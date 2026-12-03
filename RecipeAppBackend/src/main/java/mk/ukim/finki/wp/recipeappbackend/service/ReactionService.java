@@ -32,19 +32,22 @@ public class ReactionService {
     private final CommentParents parents;
     private final AvatarPaths avatarPaths;
     private final UsernameGuard usernameGuard;
+    private final Blocks blocks;
 
     public ReactionService(CommentReactionRepository reactionRepository,
                            RecipeCommentRepository commentRepository,
                            RecipeVisibility visibility,
                            CommentParents parents,
                            AvatarPaths avatarPaths,
-                           UsernameGuard usernameGuard) {
+                           UsernameGuard usernameGuard,
+                           Blocks blocks) {
         this.reactionRepository = reactionRepository;
         this.commentRepository = commentRepository;
         this.visibility = visibility;
         this.parents = parents;
         this.avatarPaths = avatarPaths;
         this.usernameGuard = usernameGuard;
+        this.blocks = blocks;
     }
 
     /**
@@ -70,7 +73,10 @@ public class ReactionService {
         reactionRepository.deleteByCommentIdAndUserId(commentId, userId);
     }
 
-    /** "Who reacted" list — reactor JOIN-fetched via @EntityGraph, no N+1. */
+    /**
+     * "Who reacted" list — reactor JOIN-fetched via @EntityGraph, no N+1. Reactions by people in a block with
+     * the viewer are left out (spec 4.5; admins and anonymous viewers see all).
+     */
     @Transactional(readOnly = true)
     public Page<CommentReactionDisplayDto> getForComment(UUID viewerId, UUID commentId, Pageable pageable) {
         RecipeComment comment = findComment(commentId);
@@ -78,7 +84,7 @@ public class ReactionService {
         if (comment.getHiddenAt() != null && !isCommentAuthor(comment, viewerId) && !visibility.isAdmin(viewerId)) {
             throw new ResourceNotFoundException("Comment", commentId);
         }
-        return reactionRepository.findByCommentId(commentId, pageable)
+        return reactionRepository.findShownByCommentId(commentId, blocks.viewerForQueries(viewerId), pageable)
                 .map(reaction -> CommentReactionDisplayDto.fromEntity(reaction, avatarPaths));
     }
 

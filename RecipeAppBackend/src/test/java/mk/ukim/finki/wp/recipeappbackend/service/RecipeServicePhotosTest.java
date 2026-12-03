@@ -80,7 +80,7 @@ class RecipeServicePhotosTest {
                 new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 mock(RecipeVisibility.class),
                 mock(RecipeLikeRepository.class),
-                mock(NutritionEstimates.class), usernameGuard);
+                mock(NutritionEstimates.class), usernameGuard, mock(Blocks.class));
         owner = User.builder().id(userId).build();
         when(userRepository.findById(userId)).thenReturn(Optional.of(owner));
         when(recipeRepository.save(any(Recipe.class))).thenAnswer(inv -> inv.getArgument(0));

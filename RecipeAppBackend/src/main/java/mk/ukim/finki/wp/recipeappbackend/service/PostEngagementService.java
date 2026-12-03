@@ -34,19 +34,22 @@ public class PostEngagementService {
     private final PostViewRepository viewRepository;
     private final PostVisibility visibility;
     private final PostService postService;
+    private final Blocks blocks;
 
     public PostEngagementService(PostRepository postRepository,
                                  PostLikeRepository likeRepository,
                                  PostSaveRepository saveRepository,
                                  PostViewRepository viewRepository,
                                  PostVisibility visibility,
-                                 PostService postService) {
+                                 PostService postService,
+                                 Blocks blocks) {
         this.postRepository = postRepository;
         this.likeRepository = likeRepository;
         this.saveRepository = saveRepository;
         this.viewRepository = viewRepository;
         this.visibility = visibility;
         this.postService = postService;
+        this.blocks = blocks;
     }
 
     /** Records that the user saw the post; an existing view keeps its first seen_at. */
@@ -75,23 +78,30 @@ public class PostEngagementService {
         saveRepository.deleteById(new PostSaveId(userId, postId));
     }
 
-    /** The user's saved posts, newest save first; a saved post that has since been hidden is left out. */
+    /**
+     * The user's saved posts, newest save first; a saved post that has since been hidden is left out, and so is
+     * one whose author is in a block with the user, while the block lasts (spec 4.5; not for admins).
+     */
     @Transactional(readOnly = true)
     public Page<PostDto> savedPosts(UUID userId, Pageable pageable) {
-        Page<PostSave> page = saveRepository.findLiveByUserId(userId, pageable);
+        Page<PostSave> page = saveRepository.findLiveByUserId(userId, blocks.viewerForQueries(userId), pageable);
         List<Post> posts = page.getContent().stream().map(PostSave::getPost).filter(Post::isLive).toList();
         return new PageImpl<>(postService.toDtos(posts, userId), pageable, page.getTotalElements());
     }
 
     /**
      * A person's posts, newest first. Their author also sees their hidden ones (flagged {@code hidden});
-     * everyone else, signed in or not, sees live posts only.
+     * everyone else, signed in or not, sees live posts only. Across a block, in either direction, the list is a
+     * 404 like the profile itself (spec 4.5; admins exempt): the blocker's stub lives on the profile endpoint.
      */
     @Transactional(readOnly = true)
     public Page<PostDto> profilePosts(UUID viewerId, UUID authorId, Pageable pageable) {
+        if (blocks.between(viewerId, authorId)) {
+            throw new ResourceNotFoundException("User", authorId);
+        }
         Page<Post> page = authorId.equals(viewerId)
                 ? postRepository.findByUserIdOrderByCreatedAtDescIdDesc(authorId, pageable)
-                : postRepository.findByUserIdAndHiddenAtIsNullOrderByCreatedAtDescIdDesc(authorId, pageable);
+                : postRepository.findLiveByUserId(authorId, blocks.viewerForQueries(viewerId), pageable);
         return new PageImpl<>(postService.toDtos(page.getContent(), viewerId), pageable, page.getTotalElements());
     }
 

@@ -5,6 +5,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.FeedPageDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.PostDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.FeedRow;
+import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -56,15 +57,21 @@ class FeedServiceTest {
         }
     }
 
+    private static final UUID ADMIN = UUID.fromString("22222222-2222-2222-2222-222222222222");
+
     private PostRepository posts;
     private PostService postService;
+    private Blocks blocks;
     private FeedService service;
 
     @BeforeEach
     void setUp() {
         posts = mock(PostRepository.class);
         postService = mock(PostService.class);
-        service = new FeedService(posts, postService);
+        RecipeVisibility recipeVisibility = mock(RecipeVisibility.class);
+        when(recipeVisibility.isAdmin(ADMIN)).thenReturn(true);
+        blocks = new Blocks(mock(BlockRepository.class), recipeVisibility);
+        service = new FeedService(posts, postService, blocks);
         when(postService.toDtos(any(), any())).thenAnswer(inv -> ((List<Post>) inv.getArgument(0)).stream()
                 .map(p -> dto(p.getId())).toList());
         // the batch load returns posts in a different order than asked: the service must restore it
@@ -93,7 +100,7 @@ class FeedServiceTest {
     }
 
     private void queryReturns(List<FeedRow> rows) {
-        when(posts.feedPage(any(), any(), anyBoolean(), anyInt(), any(), any(), anyInt())).thenReturn(rows);
+        when(posts.feedPage(any(), any(), any(), anyBoolean(), anyInt(), any(), any(), anyInt())).thenReturn(rows);
     }
 
     @Test
@@ -106,7 +113,7 @@ class FeedServiceTest {
                 .containsExactly(new UUID(0, 1), new UUID(0, 2), new UUID(0, 3));
         assertThat(page.nextCursor()).isNull();
         ArgumentCaptor<UUID> viewer = ArgumentCaptor.forClass(UUID.class);
-        verify(posts).feedPage(viewer.capture(), eq(SESSION), eq(false), eq(0), any(), any(), eq(11));
+        verify(posts).feedPage(viewer.capture(), isNull(), eq(SESSION), eq(false), eq(0), any(), any(), eq(11));
         assertThat(viewer.getValue()).isNotNull(); // a viewer with no views, never null in the SQL
         verify(postService).toDtos(any(), isNull());
     }
@@ -121,8 +128,18 @@ class FeedServiceTest {
 
         assertThat(page.items()).extracting(PostDto::id)
                 .containsExactly(new UUID(0, 1), new UUID(0, 2), new UUID(0, 9));
-        verify(posts).feedPage(eq(VIEWER), eq(SESSION), eq(false), eq(0), any(), any(), eq(11));
+        verify(posts).feedPage(eq(VIEWER), eq(VIEWER), eq(SESSION), eq(false), eq(0), any(), any(), eq(11));
         verify(postService).toDtos(any(), eq(VIEWER));
+    }
+
+    @Test
+    void blockFilter_isTheViewer_butNoneForAnAdmin() {
+        queryReturns(rows(1, 0));
+
+        service.page(ADMIN, SESSION, null);
+
+        // blocks never filter what an admin sees; the admin's own views still group the feed
+        verify(posts).feedPage(eq(ADMIN), isNull(), eq(SESSION), eq(false), eq(0), any(), any(), eq(11));
     }
 
     @Test
@@ -133,7 +150,7 @@ class FeedServiceTest {
 
         assertThat(page.items()).isEmpty();
         assertThat(page.nextCursor()).isNull();
-        verify(posts).feedPage(any(), eq(SESSION), anyBoolean(), anyInt(), any(), any(), anyInt());
+        verify(posts).feedPage(any(), any(), eq(SESSION), anyBoolean(), anyInt(), any(), any(), anyInt());
         verify(posts, never()).findWithAuthorByIdIn(any());
     }
 
@@ -167,7 +184,7 @@ class FeedServiceTest {
 
         assertThat(last.items()).hasSize(4);
         assertThat(last.nextCursor()).isNull();
-        verify(posts).feedPage(eq(VIEWER), eq(SESSION), eq(true), eq(0), eq(cursor.createdAt()), eq(cursor.id()), eq(11));
+        verify(posts).feedPage(eq(VIEWER), eq(VIEWER), eq(SESSION), eq(true), eq(0), eq(cursor.createdAt()), eq(cursor.id()), eq(11));
     }
 
     @Test
@@ -183,7 +200,7 @@ class FeedServiceTest {
 
         assertThat(second.items()).extracting(PostDto::id).containsExactly(new UUID(0, 11));
         FeedCursor used = FeedCursor.decode(first.nextCursor());
-        verify(posts).feedPage(eq(VIEWER), eq(SESSION), eq(true), eq(used.group()), eq(used.createdAt()),
+        verify(posts).feedPage(eq(VIEWER), eq(VIEWER), eq(SESSION), eq(true), eq(used.group()), eq(used.createdAt()),
                 eq(used.id()), eq(11));
     }
 
@@ -191,13 +208,13 @@ class FeedServiceTest {
     void feed_withoutSession_usesServerNowAndReturnsIt() {
         queryReturns(rows(1, 0));
         Instant now = Instant.parse("2026-11-08T12:00:00.123456789Z");
-        FeedService clocked = new FeedService(posts, postService, java.time.Clock.fixed(now, ZoneOffset.UTC));
+        FeedService clocked = new FeedService(posts, postService, blocks, java.time.Clock.fixed(now, ZoneOffset.UTC));
 
         FeedPageDto page = clocked.page(VIEWER, null, null);
 
         OffsetDateTime expected = OffsetDateTime.ofInstant(Instant.parse("2026-11-08T12:00:00.123456Z"), ZoneOffset.UTC);
         assertThat(page.session()).isEqualTo(expected);
-        verify(posts).feedPage(eq(VIEWER), eq(expected), eq(false), eq(0), any(), any(), eq(11));
+        verify(posts).feedPage(eq(VIEWER), eq(VIEWER), eq(expected), eq(false), eq(0), any(), any(), eq(11));
     }
 
     @Test
@@ -213,6 +230,6 @@ class FeedServiceTest {
     void badCursor_isInvalidPost_andNeverQueries() {
         assertThatThrownBy(() -> service.page(VIEWER, SESSION, "garbage!"))
                 .isInstanceOf(PostException.class).hasMessage("Bad cursor.");
-        verify(posts, never()).feedPage(any(), any(), anyBoolean(), anyInt(), any(), any(), anyInt());
+        verify(posts, never()).feedPage(any(), any(), any(), anyBoolean(), anyInt(), any(), any(), anyInt());
     }
 }

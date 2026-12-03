@@ -33,7 +33,8 @@ import java.util.UUID;
  * cannot deadlock.
  * <p>
  * Checks run in this order: the request itself (400 {@code invalid_report}), the item exists and is live
- * (the plain 404, for everyone, authors and admins included), not your own (403 {@code own_content}), the
+ * (the plain 404, for everyone, authors and admins included), a post or comment is not by someone in a block
+ * with the reporter (the same 404, spec 4.5; admins exempt), not your own (403 {@code own_content}), the
  * rolling daily limit (429 {@code report_limit}), not reported before in any state (409
  * {@code already_reported}). Then the report is inserted and the item's open reports from distinct people
  * are counted; at {@value #HIDE_AT} the item is hidden. Nothing here ever un-hides an item.
@@ -59,14 +60,17 @@ public class ReportService {
     private final CommentParents commentParents;
     private final Clock clock;
     private final UsernameGuard usernameGuard;
+    private final Blocks blocks;
 
     @Autowired
     public ReportService(ContentReportRepository reportRepository,
                          RecipeRepository recipeRepository,
                          PostRepository postRepository,
                          CommentParents commentParents,
-                         UsernameGuard usernameGuard) {
-        this(reportRepository, recipeRepository, postRepository, commentParents, usernameGuard, Clock.systemUTC());
+                         UsernameGuard usernameGuard,
+                         Blocks blocks) {
+        this(reportRepository, recipeRepository, postRepository, commentParents, usernameGuard, blocks,
+                Clock.systemUTC());
     }
 
     ReportService(ContentReportRepository reportRepository,
@@ -74,6 +78,7 @@ public class ReportService {
                   PostRepository postRepository,
                   CommentParents commentParents,
                   UsernameGuard usernameGuard,
+                  Blocks blocks,
                   Clock clock) {
         this.reportRepository = reportRepository;
         this.recipeRepository = recipeRepository;
@@ -81,6 +86,7 @@ public class ReportService {
         this.commentParents = commentParents;
         this.clock = clock;
         this.usernameGuard = usernameGuard;
+        this.blocks = blocks;
     }
 
     @Transactional
@@ -105,6 +111,9 @@ public class ReportService {
 
     private void reportPost(UUID reporterId, UUID postId, ReportReason reason, String note) {
         Post post = lockLivePost(postId);
+        if (inBlock(reporterId, post.getUser())) {
+            throw new ResourceNotFoundException("Post", postId);
+        }
         if (isOwner(post.getUser(), reporterId)) {
             throw ReportException.ownContent();
         }
@@ -145,6 +154,12 @@ public class ReportService {
         RecipeComment comment = commentParents.lockParentThenComment(commentId);
         boolean parentLive = comment.getPost() != null ? comment.getPost().isLive() : comment.getRecipe().isLive();
         if (!parentLive || comment.getHiddenAt() != null) {
+            throw new ResourceNotFoundException("Comment", commentId);
+        }
+        // Across a block the comment, or the post it sits on, does not exist for the reporter (spec 4.5). Recipes
+        // stay visible across a block, so a recipe owner in a block does not hide its comments.
+        if (inBlock(reporterId, comment.getUser())
+                || (comment.getPost() != null && inBlock(reporterId, comment.getPost().getUser()))) {
             throw new ResourceNotFoundException("Comment", commentId);
         }
         if (isOwner(comment.getUser(), reporterId)) {
@@ -196,6 +211,11 @@ public class ReportService {
         return postRepository.findForUpdateById(postId)
                 .filter(Post::isLive)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
+    }
+
+    /** A block either way between the reporter and this person; admins are exempt (see {@link Blocks#between}). */
+    private boolean inBlock(UUID reporterId, User other) {
+        return other != null && blocks.between(reporterId, other.getId());
     }
 
     private static boolean isOwner(User owner, UUID userId) {

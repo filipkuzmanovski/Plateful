@@ -69,7 +69,7 @@ class SavedRecipeServiceTest {
                 new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 visibility,
                 mock(RecipeLikeRepository.class),
-                mock(NutritionEstimates.class), usernameGuard);
+                mock(NutritionEstimates.class), usernameGuard, mock(Blocks.class));
         service = new SavedRecipeService(savedRepository, recipeRepository, recipeService, visibility);
     }
 

@@ -4,6 +4,7 @@ import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.nutrition.NutritionEstimates;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.CuisineCatalog;
+import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeFilter;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeSort;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
@@ -12,6 +13,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.RecipeLikeCount;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipePhotoPaths;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipePhotoRepository;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -48,6 +51,7 @@ class RecipeServiceBrowseTest {
     private RecipeService service;
     private RecipeVisibility visibility;
     private RecipeLikeRepository likeRepository;
+    private BlockRepository blockRepository;
     private final Pageable pageable = PageRequest.of(0, 12);
 
     @BeforeEach
@@ -55,6 +59,7 @@ class RecipeServiceBrowseTest {
         recipeRepository = mock(RecipeRepository.class);
         visibility = mock(RecipeVisibility.class);
         likeRepository = mock(RecipeLikeRepository.class);
+        blockRepository = mock(BlockRepository.class);
         service = new RecipeService(
                 recipeRepository,
                 mock(RecipeIngredientRepository.class),
@@ -67,7 +72,7 @@ class RecipeServiceBrowseTest {
                 new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 visibility,
                 likeRepository,
-                mock(NutritionEstimates.class), usernameGuard);
+                mock(NutritionEstimates.class), usernameGuard, new Blocks(blockRepository, visibility));
     }
 
     private static RecipeFilter cuisineFilter(String... cuisines) {
@@ -185,6 +190,30 @@ class RecipeServiceBrowseTest {
         verify(recipeRepository, times(2))
                 .findByUserIdAndStatusAndHiddenAtIsNull(eq(authorId), eq(RecipeStatus.APPROVED), eq(pageable));
         verify(recipeRepository, times(2)).findByUserId(authorId, pageable);
+    }
+
+    @Test
+    void getByAuthor_acrossABlock_isNotFound() {
+        UUID authorId = UUID.randomUUID();
+        UUID viewerId = UUID.randomUUID();
+        when(blockRepository.existsBetween(viewerId, authorId)).thenReturn(true); // either direction
+
+        assertThatThrownBy(() -> service.getByAuthor(authorId, viewerId, pageable))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(recipeRepository, never()).findByUserIdAndStatusAndHiddenAtIsNull(any(), any(), any());
+    }
+
+    @Test
+    void getByAuthor_forAnAdmin_ignoresBlocks() {
+        UUID authorId = UUID.randomUUID();
+        UUID adminId = UUID.randomUUID();
+        when(visibility.isAdmin(adminId)).thenReturn(true);
+        when(blockRepository.existsBetween(any(), any())).thenReturn(true);
+        when(recipeRepository.findByUserId(authorId, pageable)).thenReturn(Page.empty());
+
+        service.getByAuthor(authorId, adminId, pageable);
+
+        verify(recipeRepository).findByUserId(authorId, pageable);
     }
 
     @Test
