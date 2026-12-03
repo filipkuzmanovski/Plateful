@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { updateMe, getUserRecipes } from '@/api/users';
+import { updateMe, getUser, getUserRecipes } from '@/api/users';
 import { useAuth } from '@/auth/AuthProvider';
 import { ApiError } from '@/api/client';
 import { RecipeCard } from '@/components/RecipeCard';
@@ -25,6 +25,11 @@ export default function MyProfilePage() {
   const [page, setPage] = useState(0);
   const queryClient = useQueryClient();
 
+  const counts = useQuery({
+    queryKey: ['user', profile?.id],
+    queryFn: () => getUser(profile!.id),
+    enabled: !!profile,
+  });
   const recipes = useQuery({
     queryKey: ['userRecipes', profile?.id, page],
     queryFn: () => getUserRecipes(profile!.id, page),
@@ -53,7 +58,14 @@ export default function MyProfilePage() {
       <ProfileHeader
         user={profile}
         recipeTotal={recipes.data?.page.totalElements}
-      />
+        counts={counts.data}
+        countLinks
+      >
+        <p className="mt-1 text-[15px] text-ink">
+          {profile.firstName} {profile.lastName}
+        </p>
+        <p className="text-[13px] text-ink-soft">Only you can see your name.</p>
+      </ProfileHeader>
 
       <section className="mt-10 max-w-3xl rounded-card border border-rule bg-surface p-5 sm:p-7">
         <h2 className="font-serif text-[22px] font-medium tracking-[-0.015em] text-ink">Profile</h2>

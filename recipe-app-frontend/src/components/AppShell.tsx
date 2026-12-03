@@ -141,7 +141,7 @@ export default function AppShell() {
                     aria-expanded={menuOpen}
                     className="inline-flex min-h-10 items-center gap-2 rounded-full border border-rule bg-surface py-1 pr-1.5 pl-1 font-semibold text-ink transition-colors hover:border-ink-soft sm:pr-2.5"
                   >
-                    <Avatar url={profile.avatarUrl} name={profile.username ?? PLACEHOLDER_NAME} size="sm" tone="ink" />
+                    <Avatar url={profile.avatarUrl} name={profile.username ?? PLACEHOLDER_NAME} size="sm" tone="ink" decorative />
                     <span className="sr-only sm:not-sr-only">{userLabel(profile)}</span>
                     <ChevronDown
                       aria-hidden="true"

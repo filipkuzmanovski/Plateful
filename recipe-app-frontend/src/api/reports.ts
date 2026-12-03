@@ -2,7 +2,7 @@ import { api, apiVoid } from './client';
 import type { ContentTarget } from '@/lib/types';
 
 export type ReportReason = 'spam' | 'offensive' | 'unsafe' | 'not_food' | 'other';
-export type ReportTarget = { recipeId: string } | { postId: string } | { commentId: string };
+export type ReportTarget = { recipeId: string } | { postId: string } | { commentId: string } | { userId: string };
 export interface MyReports { recipeIds: string[]; postIds: string[]; commentIds: string[] }
 
 export const reportContent = (target: ReportTarget, reason: ReportReason, note: string | null) =>

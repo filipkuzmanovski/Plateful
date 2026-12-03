@@ -247,7 +247,7 @@ export function CommentsSection({
           const date = formatDate(comment.createdAt);
           return (
             <li key={comment.id} className="flex gap-3 py-5">
-              <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" />
+              <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" decorative />
               <div className="min-w-0 flex-1">
                 <div>
                   <p className="flex flex-wrap items-baseline gap-x-2 text-[15px]">

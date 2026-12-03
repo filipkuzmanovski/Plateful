@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { UserBadge } from './UserBadge';
 import { Avatar } from './Avatar';
@@ -27,5 +27,23 @@ describe('UserBadge', () => {
   it('renders the photo with alt text', () => {
     wrap(<Avatar url="http://x/a.jpg" name="ana" size="md" />);
     expect(screen.getByAltText('ana')).toHaveAttribute('src', 'http://x/a.jpg');
+  });
+
+  it('hides a decorative photo from screen readers', () => {
+    const { container } = wrap(<Avatar url="http://x/a.jpg" name="ana" size="md" decorative />);
+    expect(screen.queryByAltText('ana')).not.toBeInTheDocument();
+    expect(container.querySelector('img')).toHaveAttribute('alt', '');
+  });
+
+  it('keeps UserBadge from naming the person twice', () => {
+    wrap(<UserBadge link user={{ id: 'u-9', username: 'ana', avatarUrl: 'http://x/a.jpg' }} />);
+    expect(screen.getByRole('link')).toHaveAccessibleName('@ana');
+  });
+
+  it('falls back to the initial when the photo fails to load', () => {
+    wrap(<Avatar url="http://x/broken.jpg" name="ana" size="md" />);
+    fireEvent.error(screen.getByAltText('ana'));
+    expect(screen.queryByRole('img', { name: 'ana', hidden: false })?.tagName).not.toBe('IMG');
+    expect(screen.getByText('A')).toBeInTheDocument();
   });
 });

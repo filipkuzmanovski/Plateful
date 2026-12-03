@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 const SIZES = {
   sm: 'size-7 text-[13px]',
   md: 'size-9 text-[15px]',
@@ -12,16 +14,26 @@ export function Avatar({
   name,
   size,
   tone = 'tint',
+  decorative = false,
 }: {
   url: string | null;
   name: string;
   size: 'sm' | 'md' | 'lg';
   tone?: 'tint' | 'ink';
+  /** The username is written next to it, so a screen reader should skip the picture (alt=""). */
+  decorative?: boolean;
 }) {
+  const [failed, setFailed] = useState<string | null>(null);
   const box = `${SIZES[size]} shrink-0 rounded-full`;
-  if (url) return <img src={url} alt={name} className={`${box} object-cover`} />;
+  // A photo that fails to load falls back to the initial circle (until the url changes).
+  if (url && failed !== url) {
+    return (
+      <img src={url} alt={decorative ? '' : name} onError={() => setFailed(url)} className={`${box} object-cover`} />
+    );
+  }
   return (
     <span
+      {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': name })}
       className={`${box} flex items-center justify-center font-serif font-semibold ${
         tone === 'ink' ? 'bg-ink text-on-ink' : 'bg-tint text-ink'
       }`}

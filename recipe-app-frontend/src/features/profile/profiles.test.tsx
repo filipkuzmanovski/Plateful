@@ -48,12 +48,14 @@ test('my profile edits names via PUT', async () => {
     }),
   );
   renderApp('/me');
+  expect(await screen.findByText('Jane Doe')).toBeInTheDocument(); // the real name line, before saving
   const first = await screen.findByLabelText(/first name/i);
   await userEvent.clear(first);
   await userEvent.type(first, 'Janet');
   await userEvent.click(screen.getByRole('button', { name: /save names/i }));
   await vi.waitFor(() => expect(putBody).toEqual({ firstName: 'Janet', lastName: 'Doe', username: 'jane_doe' }));
-  expect(await screen.findByRole('button', { name: /@jane_doe/ })).toBeInTheDocument(); // header updates
+  expect(await screen.findByText('Janet Doe')).toBeInTheDocument(); // the real name line under the username updates
+  expect(screen.queryByText('Jane Doe')).not.toBeInTheDocument();
 });
 
 test('publicProfile_showsPosts', async () => {

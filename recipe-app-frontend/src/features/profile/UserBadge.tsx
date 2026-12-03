@@ -10,7 +10,7 @@ export const userLabel = (user: Pick<UserDisplay, 'username'>) =>
 export function UserBadge({ user, link = false }: { user: UserDisplay; link?: boolean }) {
   const content = (
     <>
-      <Avatar url={user.avatarUrl} name={user.username ?? PLACEHOLDER_NAME} size="sm" />
+      <Avatar url={user.avatarUrl} name={user.username ?? PLACEHOLDER_NAME} size="sm" decorative />
       <span className="font-semibold">{userLabel(user)}</span>
     </>
   );
