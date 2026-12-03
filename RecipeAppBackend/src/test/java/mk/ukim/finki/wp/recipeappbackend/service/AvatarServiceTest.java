@@ -55,7 +55,7 @@ class AvatarServiceTest {
                 storageGuard, storage, events);
         user = User.builder().id(me).username("ana").avatarPath(oldPath).build();
         profile = new MyProfileDto(me, "Ana", "B", "ana", null, false, 0, false);
-        when(users.findById(me)).thenReturn(Optional.of(user));
+        when(users.findForUpdateById(me)).thenReturn(Optional.of(user));
         when(userService.myProfile(me)).thenReturn(profile);
         when(storage.objectExists("avatars", newPath)).thenReturn(true);
     }
@@ -130,11 +130,14 @@ class AvatarServiceTest {
     }
 
     @Test
-    void remove_requiresUsername() {
+    void remove_worksForUserWithoutUsername() {
+        user.setUsername(null);
         doThrow(new UsernameRequiredException()).when(usernameGuard).require(me);
 
-        assertThatThrownBy(() -> service.remove(me)).isExactlyInstanceOf(UsernameRequiredException.class);
-        assertThat(user.getAvatarPath()).isEqualTo(oldPath);
+        service.remove(me);
+
+        assertThat(user.getAvatarPath()).isNull();
+        verify(events).publishEvent(new AvatarFileDeletedEvent(oldPath));
     }
 
     @Test

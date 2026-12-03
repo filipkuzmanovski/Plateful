@@ -69,7 +69,6 @@ public class AvatarService {
 
     @Transactional
     public MyProfileDto remove(UUID userId) {
-        usernameGuard.require(userId);
         clear(userId);
         return userService.myProfile(userId);
     }
@@ -91,8 +90,9 @@ public class AvatarService {
         events.publishEvent(new AvatarFileDeletedEvent(previous));
     }
 
+    /** Row-locked: a concurrent username change or reset must not be overwritten by this write. */
     private User find(UUID userId) {
-        return userRepository.findById(userId)
+        return userRepository.findForUpdateById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
     }
 }
