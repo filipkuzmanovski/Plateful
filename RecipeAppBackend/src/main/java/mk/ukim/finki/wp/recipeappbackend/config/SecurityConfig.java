@@ -48,6 +48,8 @@ public class SecurityConfig {
                         // otherwise match them.
                         .requestMatchers(HttpMethod.GET,
                                 "/api/users/me",
+                                "/api/users/me/**",
+                                "/api/users/username-available",
                                 "/api/recipes/*/ratings/me",
                                 "/api/posts/can-post",
                                 "/api/posts/*/comments/reactions/me").authenticated()

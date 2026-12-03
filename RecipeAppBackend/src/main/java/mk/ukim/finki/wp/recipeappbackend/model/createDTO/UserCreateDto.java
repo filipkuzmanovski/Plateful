@@ -23,13 +23,15 @@ import java.util.UUID;
  */
 public record UserCreateDto(
         @NotBlank @Size(max = 255) String firstName,
-        @NotBlank @Size(max = 255) String lastName
+        @NotBlank @Size(max = 255) String lastName,
+        String username
 ) {
     public User toEntity(UUID id, String email) {
         return User.builder()
                 .id(id)
                 .firstName(firstName)
                 .lastName(lastName)
+                .username(username)
                 .email(email)
                 .build();
     }

@@ -105,6 +105,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** A username that is badly formed, reserved or taken: 400 with code "invalid_username" and a reason. */
+    @ExceptionHandler(InvalidUsernameException.class)
+    ProblemDetail handleInvalidUsername(InvalidUsernameException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setProperty("code", "invalid_username");
+        problem.setProperty("reason", ex.getReason());
+        return problem;
+    }
+
     @ExceptionHandler(ForbiddenOperationException.class)
     ProblemDetail handleForbidden(ForbiddenOperationException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());

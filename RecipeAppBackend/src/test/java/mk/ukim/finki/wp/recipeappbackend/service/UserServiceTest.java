@@ -1,0 +1,156 @@
+package mk.ukim.finki.wp.recipeappbackend.service;
+
+import mk.ukim.finki.wp.recipeappbackend.exception.InvalidUsernameException;
+import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.RetiredUsernameRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.UserPreferencesRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class UserServiceTest {
+
+    private UserRepository userRepository;
+    private RetiredUsernameRepository retiredRepository;
+    private UserService service;
+
+    private final UUID me = UUID.randomUUID();
+    private final UUID other = UUID.randomUUID();
+
+    @BeforeEach
+    void setUp() {
+        userRepository = mock(UserRepository.class);
+        retiredRepository = mock(RetiredUsernameRepository.class);
+        service = new UserService(userRepository, mock(RecipeRepository.class),
+                mock(UserPreferencesRepository.class), retiredRepository);
+    }
+
+    private User user(UUID id, String username) {
+        User u = User.builder().id(id).firstName("A").lastName("B").email("a@b.c").build();
+        u.setUsername(username);
+        return u;
+    }
+
+    private static void assertInvalid(Runnable call, String reason) {
+        assertThatThrownBy(call::run).isInstanceOfSatisfying(InvalidUsernameException.class,
+                e -> assertThat(e.getReason()).isEqualTo(reason));
+    }
+
+    @Test
+    void updateProfileSetsNormalizedUsername() {
+        User u = user(me, null);
+        when(userRepository.findById(me)).thenReturn(Optional.of(u));
+        when(userRepository.findByUsername("ana.cooks")).thenReturn(Optional.empty());
+
+        MyProfileDto dto = service.updateProfile(me, new UserCreateDto("Ana", "K", " Ana.Cooks "));
+
+        assertThat(dto.username()).isEqualTo("ana.cooks");
+        assertThat(u.getFirstName()).isEqualTo("Ana");
+    }
+
+    @Test
+    void updateProfileRefusesNameAnotherUserHasCaseInsensitively() {
+        when(userRepository.findById(me)).thenReturn(Optional.of(user(me, null)));
+        when(userRepository.findByUsername("ana")).thenReturn(Optional.of(user(other, "ana")));
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "ANA")), "taken");
+    }
+
+    @Test
+    void updateProfileRefusesRetiredName() {
+        when(userRepository.findById(me)).thenReturn(Optional.of(user(me, null)));
+        when(retiredRepository.existsById("gone")).thenReturn(true);
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "gone")), "taken");
+    }
+
+    @Test
+    void updateProfileAllowsOwnCurrentName() {
+        User u = user(me, "ana");
+        when(userRepository.findById(me)).thenReturn(Optional.of(u));
+        when(userRepository.findByUsername("ana")).thenReturn(Optional.of(u));
+
+        assertThat(service.updateProfile(me, new UserCreateDto("A", "B", "ana")).username()).isEqualTo("ana");
+    }
+
+    @Test
+    void updateProfileRefusesBadFormatAndReserved() {
+        when(userRepository.findById(me)).thenReturn(Optional.of(user(me, null)));
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "a..b")), "format");
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "admin")), "reserved");
+    }
+
+    @Test
+    void updateProfileWithoutUsernameKeepsCurrentOne() {
+        User u = user(me, "ana");
+        when(userRepository.findById(me)).thenReturn(Optional.of(u));
+
+        MyProfileDto dto = service.updateProfile(me, new UserCreateDto("New", "Name", null));
+
+        assertThat(dto.username()).isEqualTo("ana");
+        assertThat(u.getFirstName()).isEqualTo("New");
+    }
+
+    @Test
+    void getOrCreateRequiresUsername() {
+        when(userRepository.findById(me)).thenReturn(Optional.empty());
+
+        assertInvalid(() -> service.getOrCreate(me, "a@b.c", new UserCreateDto("A", "B", null)), "format");
+        verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void getOrCreateSavesNormalizedUsername() {
+        when(userRepository.findById(me)).thenReturn(Optional.empty());
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(i -> i.getArgument(0));
+
+        MyProfileDto dto = service.getOrCreate(me, "a@b.c", new UserCreateDto("A", "B", "Ana_1"));
+
+        assertThat(dto.username()).isEqualTo("ana_1");
+    }
+
+    @Test
+    void getOrCreateMapsUniqueIndexRaceToTaken() {
+        when(userRepository.findById(me)).thenReturn(Optional.empty());
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("dup"));
+
+        assertInvalid(() -> service.getOrCreate(me, "a@b.c", new UserCreateDto("A", "B", "ana")), "taken");
+    }
+
+    @Test
+    void getOrCreateReturnsExistingProfileWithoutChecks() {
+        when(userRepository.findById(me)).thenReturn(Optional.of(user(me, "ana")));
+
+        assertThat(service.getOrCreate(me, "a@b.c", new UserCreateDto("A", "B", null)).username()).isEqualTo("ana");
+    }
+
+    @Test
+    void checkAvailableReasons() {
+        when(userRepository.findByUsername("taken1")).thenReturn(Optional.of(user(other, "taken1")));
+        when(retiredRepository.existsById("old1")).thenReturn(true);
+
+        assertThat(service.checkAvailable("ab")).isEqualTo(new UsernameAvailabilityDto(false, "format"));
+        assertThat(service.checkAvailable(null)).isEqualTo(new UsernameAvailabilityDto(false, "format"));
+        assertThat(service.checkAvailable("Admin")).isEqualTo(new UsernameAvailabilityDto(false, "reserved"));
+        assertThat(service.checkAvailable("Taken1")).isEqualTo(new UsernameAvailabilityDto(false, "taken"));
+        assertThat(service.checkAvailable("old1")).isEqualTo(new UsernameAvailabilityDto(false, "taken"));
+        assertThat(service.checkAvailable("fresh.one")).isEqualTo(new UsernameAvailabilityDto(true, null));
+    }
+}

@@ -9,6 +9,11 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserPreferencesRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
+import mk.ukim.finki.wp.recipeappbackend.exception.InvalidUsernameException;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameRules;
+import mk.ukim.finki.wp.recipeappbackend.repository.RetiredUsernameRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,9 +30,12 @@ public class UserService {
     private final UserRepository userRepository;
     private final RecipeRepository recipeRepository;
     private final UserPreferencesRepository userPreferencesRepository;
+    private final RetiredUsernameRepository retiredUsernameRepository;
 
     public UserService(UserRepository userRepository, RecipeRepository recipeRepository,
-                       UserPreferencesRepository userPreferencesRepository) {
+                       UserPreferencesRepository userPreferencesRepository,
+                       RetiredUsernameRepository retiredUsernameRepository) {
+        this.retiredUsernameRepository = retiredUsernameRepository;
         this.userRepository = userRepository;
         this.recipeRepository = recipeRepository;
         this.userPreferencesRepository = userPreferencesRepository;
@@ -41,8 +49,17 @@ public class UserService {
      */
     @Transactional
     public MyProfileDto getOrCreate(UUID id, String email, UserCreateDto dto) {
-        User user = userRepository.findById(id)
-                .orElseGet(() -> userRepository.save(dto.toEntity(id, email)));
+        User user = userRepository.findById(id).orElse(null);
+        if (user == null) {
+            String username = UsernameRules.normalize(dto.username());
+            ensureUsable(username, id);
+            try {
+                user = userRepository.saveAndFlush(new UserCreateDto(dto.firstName(), dto.lastName(), username)
+                        .toEntity(id, email));
+            } catch (DataIntegrityViolationException e) {
+                throw new InvalidUsernameException("taken"); // lost the race on the unique index
+            }
+        }
         return toMyProfile(user);
     }
 
@@ -62,17 +79,55 @@ public class UserService {
     }
 
     /**
-     * Update own profile names. No ownership check needed — the id IS the
-     * authenticated user's id from the JWT, so you can only ever hit your
-     * own row.
+     * Update own names and, when one is sent, the username. No ownership check needed: the id IS the
+     * authenticated user's id from the JWT. A null username leaves the current one alone, so a person
+     * who has none yet can still edit their names.
      */
     @Transactional
-    public MyProfileDto updateNames(UUID id, String firstName, String lastName) {
+    public MyProfileDto updateProfile(UUID id, UserCreateDto dto) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
-        user.setFirstName(firstName);
-        user.setLastName(lastName);
-        return toMyProfile(user); // dirty checking flushes the UPDATE
+        String username = UsernameRules.normalize(dto.username());
+        if (username != null) {
+            ensureUsable(username, id);
+            user.setUsername(username);
+        }
+        user.setFirstName(dto.firstName());
+        user.setLastName(dto.lastName());
+        try {
+            userRepository.flush(); // surface the unique index now, so it maps to "taken"
+        } catch (DataIntegrityViolationException e) {
+            throw new InvalidUsernameException("taken");
+        }
+        return toMyProfile(user);
+    }
+
+    /** The live check behind the username field: reason is format, reserved, taken, or null when free. */
+    @Transactional(readOnly = true)
+    public UsernameAvailabilityDto checkAvailable(String raw) {
+        String username = UsernameRules.normalize(raw);
+        String reason = UsernameRules.problem(username).orElse(null);
+        if (reason == null && isTaken(username, null)) {
+            reason = "taken";
+        }
+        return new UsernameAvailabilityDto(reason == null, reason);
+    }
+
+    private void ensureUsable(String username, UUID self) {
+        UsernameRules.problem(username).ifPresent(reason -> {
+            throw new InvalidUsernameException(reason);
+        });
+        if (isTaken(username, self)) {
+            throw new InvalidUsernameException("taken");
+        }
+    }
+
+    /** Held by someone else, or retired by an admin reset. */
+    private boolean isTaken(String username, UUID self) {
+        boolean heldByOther = userRepository.findByUsername(username)
+                .map(u -> !u.getId().equals(self))
+                .orElse(false);
+        return heldByOther || retiredUsernameRepository.existsById(username);
     }
 
     private MyProfileDto toMyProfile(User user) {

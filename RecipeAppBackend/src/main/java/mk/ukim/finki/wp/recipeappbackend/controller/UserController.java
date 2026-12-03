@@ -5,6 +5,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeDisplayDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserDisplayDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
 import mk.ukim.finki.wp.recipeappbackend.security.CurrentUserId;
 import mk.ukim.finki.wp.recipeappbackend.security.OptionalCurrentUserId;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeService;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -56,7 +58,13 @@ public class UserController {
     @PutMapping("/me")
     public MyProfileDto updateMyProfile(@CurrentUserId UUID userId,
                                         @Valid @RequestBody UserCreateDto dto) {
-        return userService.updateNames(userId, dto.firstName(), dto.lastName());
+        return userService.updateProfile(userId, dto);
+    }
+
+    /** Live check for the username field; signed in only (see SecurityConfig). */
+    @GetMapping("/username-available")
+    public UsernameAvailabilityDto usernameAvailable(@RequestParam(required = false) String username) {
+        return userService.checkAvailable(username);
     }
 
     @GetMapping("/{id}")

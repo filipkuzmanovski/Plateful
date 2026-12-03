@@ -12,12 +12,14 @@ public record MyProfileDto(
         UUID id,
         String firstName,
         String lastName,
+        String username,
+        String avatarUrl,
         boolean isAdmin,
         long rejectedCount,
         boolean hasPreferences
 ) {
     public static MyProfileDto of(User user, long rejectedCount, boolean hasPreferences) {
-        return new MyProfileDto(user.getId(), user.getFirstName(), user.getLastName(), user.isAdmin(),
-                rejectedCount, hasPreferences);
+        return new MyProfileDto(user.getId(), user.getFirstName(), user.getLastName(),
+                user.getUsername(), null, user.isAdmin(), rejectedCount, hasPreferences);
     }
 }
