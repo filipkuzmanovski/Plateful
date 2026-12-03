@@ -257,7 +257,8 @@ ALTER TABLE retired_usernames ENABLE ROW LEVEL SECURITY;
 
 ### 4.7 Profile reports
 
-- `POST /api/users/{id}/report` with the usual reason and note, signed in.
+- The existing `POST /api/reports` with a new `userId` target (exactly one of
+  `recipeId`, `commentId`, `postId`, `userId`), the usual reason and note, signed in.
   One open report per reporter per person; after an admin closes it, the
   same person can report again (a new photo or name may be a new problem).
   You cannot report yourself.
@@ -328,8 +329,8 @@ ALTER TABLE retired_usernames ENABLE ROW LEVEL SECURITY;
   recipe count as now.
 - Public profile: a Follow / Following button (Following shows "Unfollow"
   on hover and focus) and a More menu with "Report" and "Block".
-- My profile: the counts are links to `/profile/followers` and
-  `/profile/following`. My real name shows under the username with "Only you
+- My profile: the counts are links to `/me/followers` and
+  `/me/following` (my profile lives at `/me`). My real name shows under the username with "Only you
   can see your name." An "Edit profile" button opens settings.
 - Followers page: a list of photo + username rows linking to profiles.
   Following page: the same, each with an Unfollow button.
