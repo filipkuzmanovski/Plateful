@@ -6,7 +6,6 @@ import mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
-import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.repository.StorageUsageRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import mk.ukim.finki.wp.recipeappbackend.storage.StorageGuard;
@@ -21,7 +20,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,7 +33,6 @@ class AvatarServiceTest {
 
     private UserRepository users;
     private UserService userService;
-    private UsernameGuard usernameGuard;
     private StorageGuard storageGuard;
     private StorageUsageRepository storage;
     private ApplicationEventPublisher events;
@@ -47,11 +44,10 @@ class AvatarServiceTest {
     void setUp() {
         users = mock(UserRepository.class);
         userService = mock(UserService.class);
-        usernameGuard = mock(UsernameGuard.class);
         storageGuard = mock(StorageGuard.class);
         storage = mock(StorageUsageRepository.class);
         events = mock(ApplicationEventPublisher.class);
-        service = new AvatarService(users, userService, usernameGuard, new AvatarPaths("https://x/avatars"),
+        service = new AvatarService(users, userService, new AvatarPaths("https://x/avatars"),
                 storageGuard, storage, events);
         user = User.builder().id(me).username("ana").avatarPath(oldPath).build();
         profile = new MyProfileDto(me, "Ana", "B", "ana", null, false, 0, false);
@@ -114,7 +110,7 @@ class AvatarServiceTest {
 
     @Test
     void set_requiresUsername() {
-        doThrow(new UsernameRequiredException()).when(usernameGuard).require(me);
+        user.setUsername(null);
 
         assertThatThrownBy(() -> service.set(me, newPath)).isExactlyInstanceOf(UsernameRequiredException.class);
         verify(users, never()).save(any());
@@ -132,7 +128,6 @@ class AvatarServiceTest {
     @Test
     void remove_worksForUserWithoutUsername() {
         user.setUsername(null);
-        doThrow(new UsernameRequiredException()).when(usernameGuard).require(me);
 
         service.remove(me);
 
@@ -142,7 +137,6 @@ class AvatarServiceTest {
 
     @Test
     void adminRemove_skipsTheUsernameGuard() {
-        doThrow(new UsernameRequiredException()).when(usernameGuard).require(me);
 
         service.adminRemove(me);
 

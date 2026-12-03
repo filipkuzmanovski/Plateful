@@ -3,10 +3,10 @@ package mk.ukim.finki.wp.recipeappbackend.service;
 import mk.ukim.finki.wp.recipeappbackend.exception.InvalidAvatarException;
 import mk.ukim.finki.wp.recipeappbackend.exception.PostException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
+import mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
-import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.repository.StorageUsageRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import mk.ukim.finki.wp.recipeappbackend.storage.StorageGuard;
@@ -29,18 +29,16 @@ public class AvatarService {
 
     private final UserRepository userRepository;
     private final UserService userService;
-    private final UsernameGuard usernameGuard;
     private final AvatarPaths avatarPaths;
     private final StorageGuard storageGuard;
     private final StorageUsageRepository storage;
     private final ApplicationEventPublisher events;
 
-    public AvatarService(UserRepository userRepository, UserService userService, UsernameGuard usernameGuard,
+    public AvatarService(UserRepository userRepository, UserService userService,
                          AvatarPaths avatarPaths, StorageGuard storageGuard, StorageUsageRepository storage,
                          ApplicationEventPublisher events) {
         this.userRepository = userRepository;
         this.userService = userService;
-        this.usernameGuard = usernameGuard;
         this.avatarPaths = avatarPaths;
         this.storageGuard = storageGuard;
         this.storage = storage;
@@ -49,7 +47,12 @@ public class AvatarService {
 
     @Transactional
     public MyProfileDto set(UUID userId, String path) {
-        usernameGuard.require(userId);
+        // Lock first and check the username on this very entity: an unlocked read before the lock would leave a
+        // stale copy in the persistence context, and the save below would write it back over a concurrent rename.
+        User user = find(userId);
+        if (user.getUsername() == null) {
+            throw new UsernameRequiredException();
+        }
         if (storageGuard.isFull()) {
             throw PostException.photoStorageFull();
         }
@@ -57,7 +60,6 @@ public class AvatarService {
         if (!storage.objectExists(BUCKET, path)) {
             throw new InvalidAvatarException("Pick a photo you uploaded.");
         }
-        User user = find(userId);
         String previous = user.getAvatarPath();
         user.setAvatarPath(path);
         userRepository.save(user);
