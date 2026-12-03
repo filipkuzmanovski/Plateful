@@ -64,6 +64,8 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
      * seen_at < :session, so a view recorded during the visit leaves the post in group 0. The cursor arguments
      * are ignored (but must be non-null) when :hasCursor is false. A non-null :blockViewer leaves out posts by
      * anyone in a block with that person, either direction (spec 4.5); null (admins, signed out) filters nothing.
+     * A non-null :followingOf keeps only posts by people that person follows (spec 4.6); null keeps everyone.
+     * Both filters sit inside the CTE, before :limit, so the lookahead row and the cursor stay correct.
      */
     @Query(nativeQuery = true, value = """
             WITH f AS (
@@ -76,6 +78,9 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
                       SELECT 1 FROM blocks b
                       WHERE (b.blocker_id = CAST(:blockViewer AS uuid) AND b.blocked_id = p.user_id)
                          OR (b.blocked_id = CAST(:blockViewer AS uuid) AND b.blocker_id = p.user_id)))
+                AND (CAST(:followingOf AS uuid) IS NULL OR EXISTS (
+                      SELECT 1 FROM follows fo
+                      WHERE fo.follower_id = CAST(:followingOf AS uuid) AND fo.followee_id = p.user_id))
             )
             SELECT id, grp, CAST(floor(extract(epoch FROM created_at) * 1000000) AS bigint) AS created
             FROM f
@@ -86,6 +91,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             LIMIT :limit
             """)
     List<FeedRow> feedPage(@Param("viewer") UUID viewer,
+                           @Param("followingOf") UUID followingOf,
                            @Param("blockViewer") UUID blockViewer,
                            @Param("session") OffsetDateTime session,
                            @Param("hasCursor") boolean hasCursor,

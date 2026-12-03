@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -54,13 +55,18 @@ public class PostController {
         return postService.canPost(userId);
     }
 
-    /** Open to everyone. {@code session} is optional: the server anchors it on the first page and returns it. */
+    /** Open to everyone, except {@code following=true}, which needs a sign-in. {@code session} is optional: the server anchors it on the first page and returns it. */
     @GetMapping("/feed")
     public FeedPageDto feed(@OptionalCurrentUserId UUID viewerId,
                             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME)
                             OffsetDateTime session,
-                            @RequestParam(required = false) String cursor) {
-        return feedService.page(viewerId, session, cursor);
+                            @RequestParam(required = false) String cursor,
+                            @RequestParam(defaultValue = "false") boolean following) {
+        // The route is public, so the signed-in requirement for the Following feed is checked here.
+        if (following && viewerId == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication required");
+        }
+        return feedService.page(viewerId, session, cursor, following);
     }
 
     @GetMapping("/{id}")

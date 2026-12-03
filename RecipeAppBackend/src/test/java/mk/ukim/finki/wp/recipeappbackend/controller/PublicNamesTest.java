@@ -38,6 +38,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -162,7 +163,7 @@ class PublicNamesTest {
     @Test
     void posts_showAuthorUsernameOnly() throws Exception {
         when(postService.get(any(), eq(ID))).thenReturn(post(anonymousAuthor()));
-        when(feedService.page(any(), any(), any()))
+        when(feedService.page(any(), any(), any(), anyBoolean()))
                 .thenReturn(new FeedPageDto(List.of(post(ana()), post(anonymousAuthor())), null, NOW));
         when(engagementService.profilePosts(any(), eq(ID), any()))
                 .thenReturn(new PageImpl<>(List.of(post(anonymousAuthor())), PageRequest.of(0, 12), 1));

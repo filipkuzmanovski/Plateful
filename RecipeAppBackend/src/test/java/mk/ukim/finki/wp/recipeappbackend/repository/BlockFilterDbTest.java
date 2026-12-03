@@ -125,7 +125,7 @@ class BlockFilterDbTest {
 
     private List<UUID> feed(UUID blockViewer) {
         OffsetDateTime session = OffsetDateTime.now(ZoneOffset.UTC).plusDays(2000);
-        return posts.feedPage(viewer, blockViewer, session, false, 0,
+        return posts.feedPage(viewer, null, blockViewer, session, false, 0,
                         OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC), new UUID(0, 0), FEED_LIMIT)
                 .stream().map(FeedRow::getId).filter(minuteOf::containsKey).toList();
     }
