@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ApiError } from '@/api/client';
 import { follow, unfollow } from '@/api/follows';
+import { useAuth } from '@/auth/AuthProvider';
 import { useSignInGate } from '@/auth/useSignInGate';
 import type { Profile } from '@/lib/types';
 
@@ -12,6 +13,7 @@ const LIMIT = "You're following a lot of people today. Try again tomorrow.";
 export function FollowButton({ user }: { user: Profile }) {
   const queryClient = useQueryClient();
   const { signedIn, goToSignIn } = useSignInGate();
+  const { profile: me } = useAuth();
   const [hot, setHot] = useState(false);
   const key = ['user', user.id];
 
@@ -22,7 +24,10 @@ export function FollowButton({ user }: { user: Profile }) {
 
   const toggle = useMutation({
     mutationFn: (on: boolean) => (on ? follow(user.id) : unfollow(user.id)),
-    onMutate: (on) => patch(on),
+    onMutate: async (on) => {
+      await queryClient.cancelQueries({ queryKey: key }); // an in-flight refetch must not overwrite the optimistic value
+      patch(on);
+    },
     onError: (e, on) => {
       patch(!on);
       toast.error(
@@ -30,6 +35,9 @@ export function FollowButton({ user }: { user: Profile }) {
       );
     },
     onSettled: () => {
+      // Reconcile with the server (an idempotent PUT may not have changed the count) and refresh my own "following" count.
+      void queryClient.invalidateQueries({ queryKey: key });
+      void queryClient.invalidateQueries({ queryKey: ['user', me?.id] });
       void queryClient.invalidateQueries({ queryKey: ['following'] });
     },
   });

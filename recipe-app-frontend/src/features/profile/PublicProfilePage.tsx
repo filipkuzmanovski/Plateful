@@ -21,7 +21,11 @@ function BlockedStub({ user }: { user: Profile }) {
   const queryClient = useQueryClient();
   const undo = useMutation({
     mutationFn: () => unblock(user.id),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['user', user.id] }),
+    onSuccess: () => {
+      for (const key of [['user', user.id], ['feed'], ['userPosts'], ['userRecipes']]) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
+    },
     onError: () => toast.error("Couldn't unblock. Please try again."),
   });
   return (

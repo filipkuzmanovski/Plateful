@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/server';
-import { renderApp } from '@/test/utils';
+import { renderApp, newTestQueryClient } from '@/test/utils';
 import { profileFixture, pageOf } from '@/test/fixtures';
 import { expectNoEmoji } from '@/test/noEmoji';
 
@@ -46,7 +46,12 @@ test('public profile header shows the counts', async () => {
 test('Follow becomes Following, bumps the count, and shows Unfollow on hover', async () => {
   baseHandlers();
   let put = 0;
-  server.use(http.put(`${BASE}/api/users/u-2/follow`, () => { put += 1; return new HttpResponse(null, { status: 204 }); }));
+  server.use(
+    http.get(`${BASE}/api/users/u-2`, () =>
+      HttpResponse.json(put ? bob({ followedByMe: true, followerCount: 4 }) : bob()),
+    ),
+    http.put(`${BASE}/api/users/u-2/follow`, () => { put += 1; return new HttpResponse(null, { status: 204 }); }),
+  );
   renderApp('/users/u-2');
   await userEvent.click(await screen.findByRole('button', { name: 'Follow' }));
   const following = await screen.findByRole('button', { name: 'Following' });
@@ -188,4 +193,66 @@ test('the followers page pages with Load more', async () => {
   await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
   expect(await screen.findByText('@cara')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Load more' })).not.toBeInTheDocument();
+});
+
+const invalidatedKeys = (spy: ReturnType<typeof vi.spyOn>) =>
+  spy.mock.calls.map((c: unknown[]) => JSON.stringify((c[0] as { queryKey: unknown[] }).queryKey));
+
+test('following refreshes my own profile counts and the followed profile', async () => {
+  baseHandlers();
+  let followed = false;
+  server.use(
+    http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json(bob({ followedByMe: followed }))),
+    http.put(`${BASE}/api/users/u-2/follow`, () => { followed = true; return new HttpResponse(null, { status: 204 }); }),
+  );
+  const qc = newTestQueryClient();
+  const spy = vi.spyOn(qc, 'invalidateQueries');
+  renderApp('/users/u-2', qc);
+  await userEvent.click(await screen.findByRole('button', { name: 'Follow' }));
+  await screen.findByRole('button', { name: 'Following' });
+  await vi.waitFor(() => {
+    const keys = invalidatedKeys(spy);
+    expect(keys).toContain(JSON.stringify(['user', 'u-1']));
+    expect(keys).toContain(JSON.stringify(['user', 'u-2']));
+  });
+});
+
+test('blocking refreshes the feed, posts, recipes, lists and my own counts', async () => {
+  baseHandlers();
+  server.use(http.put(`${BASE}/api/users/u-2/block`, () => new HttpResponse(null, { status: 204 })));
+  const qc = newTestQueryClient();
+  const spy = vi.spyOn(qc, 'invalidateQueries');
+  renderApp('/users/u-2', qc);
+  await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Block @bob_smith' }));
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Block' }));
+  await vi.waitFor(() => {
+    const keys = invalidatedKeys(spy);
+    for (const k of [['user', 'u-1'], ['user', 'u-2'], ['feed'], ['userPosts'], ['userRecipes'], ['followers'], ['following']]) {
+      expect(keys).toContain(JSON.stringify(k));
+    }
+  });
+});
+
+test('Escape closes the More menu and returns focus to the More button', async () => {
+  baseHandlers();
+  renderApp('/users/u-2');
+  const more = await screen.findByRole('button', { name: 'More' });
+  await userEvent.click(more);
+  expect(more).toHaveAttribute('aria-expanded', 'true');
+  await userEvent.keyboard('{Escape}');
+  expect(more).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('button', { name: 'Block @bob_smith' })).not.toBeInTheDocument();
+  expect(more).toHaveFocus();
+});
+
+test('cancelling the Block dialog returns focus to the Block entry, not the page body', async () => {
+  baseHandlers();
+  renderApp('/users/u-2');
+  await userEvent.click(await screen.findByRole('button', { name: 'More' }));
+  const entry = screen.getByRole('button', { name: 'Block @bob_smith' });
+  await userEvent.click(entry);
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  await vi.waitFor(() => expect(entry).toHaveFocus());
 });
