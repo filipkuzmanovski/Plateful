@@ -19,9 +19,9 @@ import java.time.OffsetDateTime;
 import java.util.UUID;
 
 /**
- * Maps to public.content_reports (V15): one person's report of one recipe, comment or post (exactly one of
- * the three ids is set). Ids are plain columns: the rows are counted and listed, never navigated.
- * A report starts {@link #OPEN}; an admin's dismissal makes it {@link #DISMISSED}. It still counts toward
+ * Maps to public.content_reports (V15): one person's report of one recipe, comment, post or profile (exactly one of
+ * the four ids is set). Ids are plain columns: the rows are counted and listed, never navigated.
+ * A report starts {@link #OPEN}; an admin's dismissal makes it {@link #DISMISSED}; removing a photo or resetting a username makes it {@link #ACTIONED}. It still counts toward
  * "already reported" then, but no longer toward hiding.
  */
 @Entity
@@ -35,6 +35,7 @@ public class ContentReport {
 
     public static final String OPEN = "open";
     public static final String DISMISSED = "dismissed";
+    public static final String ACTIONED = "actioned";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -52,6 +53,16 @@ public class ContentReport {
 
     @Column(name = "post_id")
     private UUID postId;
+
+    @Column(name = "reported_user_id")
+    private UUID reportedUserId;
+
+    // Snapshot of what was reported, taken when the profile was reported (V17).
+    @Column(name = "reported_username", length = 20)
+    private String reportedUsername;
+
+    @Column(name = "reported_avatar_path")
+    private String reportedAvatarPath;
 
     @Convert(converter = ReportReason.TextConverter.class)
     @Column(name = "reason", nullable = false)

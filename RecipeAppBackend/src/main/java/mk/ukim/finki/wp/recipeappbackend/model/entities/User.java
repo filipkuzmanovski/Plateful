@@ -59,6 +59,14 @@ public class User implements Persistable<UUID> {
     @Column(name = "email", nullable = false, unique = true)
     private String email;
 
+    // Lower case, 3 to 20 characters; null for people who have not chosen one yet (V17).
+    @Column(name = "username", length = 20)
+    private String username;
+
+    // Storage path of the profile photo in the avatars bucket; null when there is none (V17).
+    @Column(name = "avatar_path")
+    private String avatarPath;
+
     // Set by hand with SQL only. Read-only from the app: it is never written, and no request DTO carries it.
     @Column(name = "is_admin", nullable = false, insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)
