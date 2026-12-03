@@ -17,6 +17,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount;
 import mk.ukim.finki.wp.recipeappbackend.photo.InvalidVideoException;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.repository.FollowRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostSaveRepository;
@@ -68,6 +69,7 @@ class PostServiceTest {
     private RecipeCommentRepository comments;
     private RecipeRepository recipes;
     private UserRepository users;
+    private FollowRepository follows;
     private StorageGuard storage;
     private RecipeVisibility recipeVisibility;
     private ApplicationEventPublisher events;
@@ -82,6 +84,7 @@ class PostServiceTest {
         comments = mock(RecipeCommentRepository.class);
         recipes = mock(RecipeRepository.class);
         users = mock(UserRepository.class);
+        follows = mock(FollowRepository.class);
         storage = mock(StorageGuard.class);
         recipeVisibility = mock(RecipeVisibility.class);
         events = mock(ApplicationEventPublisher.class);
@@ -99,7 +102,7 @@ class PostServiceTest {
             }
             return p;
         });
-        service = new PostService(posts, likes, saves, comments, recipes, users, new RecipeVideoPaths(BASE), new AvatarPaths("https://x/avatars"),
+        service = new PostService(posts, likes, saves, comments, recipes, users, follows, new RecipeVideoPaths(BASE), new AvatarPaths("https://x/avatars"),
                 new PostVisibility(recipeVisibility, mock(Blocks.class)), storage, events, usernameGuard, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -364,6 +367,38 @@ class PostServiceTest {
 
         verify(likes, never()).findLikedPostIds(any(), anyCollection());
         verify(saves, never()).findSavedPostIds(any(), anyCollection());
+    }
+
+    @Test
+    void toDtos_authorFollowedByMe_fromOneLookupForThePage_neverForMyOwnPosts() {
+        UUID followedId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+        UUID strangerId = UUID.fromString("55555555-5555-5555-5555-555555555555");
+        User followed = User.builder().id(followedId).build();
+        User stranger = User.builder().id(strangerId).build();
+        Post mine = post(false);
+        Post byFollowed = Post.builder().id(UUID.randomUUID()).user(followed).videoPath(CLIP).videoPosterPath(POSTER).videoDurationSeconds(30).build();
+        Post byFollowedToo = Post.builder().id(UUID.randomUUID()).user(followed).videoPath(CLIP).videoPosterPath(POSTER).videoDurationSeconds(30).build();
+        Post byStranger = Post.builder().id(UUID.randomUUID()).user(stranger).videoPath(CLIP).videoPosterPath(POSTER).videoDurationSeconds(30).build();
+        when(follows.findFolloweeIds(any(), anyCollection())).thenReturn(List.of(followedId));
+
+        List<PostDto> dtos = service.toDtos(List.of(mine, byFollowed, byStranger, byFollowedToo), USER_ID);
+
+        assertThat(dtos).extracting(PostDto::authorFollowedByMe).containsExactly(false, true, false, true);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<UUID>> asked = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(follows, times(1)).findFolloweeIds(org.mockito.ArgumentMatchers.eq(USER_ID), asked.capture());
+        // Each author once, and never the viewer: you cannot follow yourself.
+        assertThat(asked.getValue()).containsExactlyInAnyOrder(followedId, strangerId);
+    }
+
+    @Test
+    void toDtos_authorFollowedByMe_falseAndNoLookupWhenSignedOutOrOnlyMine() {
+        PostDto anonymous = service.toDtos(List.of(post(false)), null).get(0);
+        PostDto own = service.toDtos(List.of(post(false)), USER_ID).get(0);
+
+        assertThat(anonymous.authorFollowedByMe()).isFalse();
+        assertThat(own.authorFollowedByMe()).isFalse();
+        verify(follows, never()).findFolloweeIds(any(), anyCollection());
     }
 
     @Test

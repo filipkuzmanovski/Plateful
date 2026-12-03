@@ -67,7 +67,7 @@ class PostControllerTest {
 
     private static PostDto dto() {
         return new PostDto(POST_ID, "yum", "v", "p", 30, USER_ID, "ana", null, OffsetDateTime.now(),
-                0, 0, false, false, null, null, true, false);
+                0, 0, false, false, null, null, true, false, false);
     }
 
     @Test
@@ -85,7 +85,8 @@ class PostControllerTest {
         mockMvc.perform(post("/api/posts").with(authed()).contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").value(POST_ID.toString()))
-                .andExpect(jsonPath("$.mine").value(true));
+                .andExpect(jsonPath("$.mine").value(true))
+                .andExpect(jsonPath("$.authorFollowedByMe").value(false));
 
         verify(postService).create(USER_ID, new PostCreateDto("yum", null, new RecipeVideoCreateDto(
                 USER_ID + "/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa.mp4",

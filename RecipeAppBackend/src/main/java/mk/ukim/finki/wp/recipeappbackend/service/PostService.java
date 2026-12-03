@@ -15,6 +15,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
+import mk.ukim.finki.wp.recipeappbackend.repository.FollowRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostSaveRepository;
@@ -60,6 +61,7 @@ public class PostService {
     private final RecipeCommentRepository commentRepository;
     private final RecipeRepository recipeRepository;
     private final UserRepository userRepository;
+    private final FollowRepository followRepository;
     private final RecipeVideoPaths videoPaths;
     private final AvatarPaths avatarPaths;
     private final PostVisibility visibility;
@@ -75,6 +77,7 @@ public class PostService {
                        RecipeCommentRepository commentRepository,
                        RecipeRepository recipeRepository,
                        UserRepository userRepository,
+                       FollowRepository followRepository,
                        RecipeVideoPaths videoPaths,
                        AvatarPaths avatarPaths,
                        PostVisibility visibility,
@@ -82,7 +85,7 @@ public class PostService {
                        ApplicationEventPublisher events,
                        UsernameGuard usernameGuard) {
         this(postRepository, likeRepository, saveRepository, commentRepository, recipeRepository, userRepository,
-                videoPaths, avatarPaths, visibility, storageGuard, events, usernameGuard, Clock.systemUTC());
+                followRepository, videoPaths, avatarPaths, visibility, storageGuard, events, usernameGuard, Clock.systemUTC());
     }
 
     PostService(PostRepository postRepository,
@@ -91,6 +94,7 @@ public class PostService {
                 RecipeCommentRepository commentRepository,
                 RecipeRepository recipeRepository,
                 UserRepository userRepository,
+                FollowRepository followRepository,
                 RecipeVideoPaths videoPaths,
                 AvatarPaths avatarPaths,
                 PostVisibility visibility,
@@ -104,6 +108,7 @@ public class PostService {
         this.commentRepository = commentRepository;
         this.recipeRepository = recipeRepository;
         this.userRepository = userRepository;
+        this.followRepository = followRepository;
         this.videoPaths = videoPaths;
         this.avatarPaths = avatarPaths;
         this.visibility = visibility;
@@ -180,7 +185,7 @@ public class PostService {
 
     /**
      * Posts (already visible to the viewer) as the feed shows them, with one query each for like counts,
-     * comment counts, liked ids and saved ids. A null viewer is anonymous. The recipe link is kept only
+     * comment counts, liked ids, saved ids and the followed authors. A null viewer is anonymous. The recipe link is kept only
      * while that recipe is live.
      */
     @Transactional(readOnly = true)
@@ -193,13 +198,27 @@ public class PostService {
         Map<UUID, Long> commentCounts = toMap(commentRepository.countLiveByPostIds(ids));
         Set<UUID> liked = viewerId == null ? Set.of() : new HashSet<>(likeRepository.findLikedPostIds(viewerId, ids));
         Set<UUID> saved = viewerId == null ? Set.of() : new HashSet<>(saveRepository.findSavedPostIds(viewerId, ids));
+        Set<UUID> followed = followedAuthors(posts, viewerId);
         return posts.stream()
-                .map(p -> toDto(p, viewerId, likeCounts, commentCounts, liked, saved))
+                .map(p -> toDto(p, viewerId, likeCounts, commentCounts, liked, saved, followed))
                 .toList();
     }
 
+    /** The authors of {@code posts} the viewer follows, in one query; none signed out, and never the viewer. */
+    private Set<UUID> followedAuthors(List<Post> posts, UUID viewerId) {
+        if (viewerId == null) {
+            return Set.of();
+        }
+        Set<UUID> authorIds = posts.stream()
+                .map(Post::getUser)
+                .filter(u -> u != null && !viewerId.equals(u.getId()))
+                .map(User::getId)
+                .collect(Collectors.toSet());
+        return authorIds.isEmpty() ? Set.of() : new HashSet<>(followRepository.findFolloweeIds(viewerId, authorIds));
+    }
+
     private PostDto toDto(Post post, UUID viewerId, Map<UUID, Long> likeCounts, Map<UUID, Long> commentCounts,
-                          Set<UUID> liked, Set<UUID> saved) {
+                          Set<UUID> liked, Set<UUID> saved, Set<UUID> followed) {
         User author = post.getUser();
         Recipe recipe = post.getRecipe();
         boolean linked = recipe != null && recipe.isLive();
@@ -221,7 +240,8 @@ public class PostService {
                 linked ? recipe.getId() : null,
                 linked ? recipe.getTitle() : null,
                 mine,
-                !post.isLive() && visibility.canSee(post, viewerId));
+                !post.isLive() && visibility.canSee(post, viewerId),
+                !mine && author != null && followed.contains(author.getId()));
     }
 
     private static Map<UUID, Long> toMap(Collection<PostCount> counts) {

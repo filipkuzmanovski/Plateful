@@ -89,7 +89,7 @@ class PublicNamesTest {
 
     private static PostDto post(UserDisplayDto author) {
         return new PostDto(ID, "yum", "v", "p", 30, author.id(), author.username(), author.avatarUrl(), NOW,
-                0, 0, false, false, null, null, false, false);
+                0, 0, false, false, null, null, false, false, false);
     }
 
     private static RecipeDisplayDto recipe(User author) {

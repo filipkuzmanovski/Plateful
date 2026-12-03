@@ -191,4 +191,19 @@ class FollowsSchemaDbTest {
         assertThat(follows.countByIdFollowerIdAndCreatedAtAfter(me, OffsetDateTime.now().minusYears(20))).isEqualTo(3);
         assertThat(follows.countByIdFollowerIdAndCreatedAtAfter(a, OffsetDateTime.now().minusDays(1))).isZero();
     }
+
+    @Test
+    void findFolloweeIds_onlyTheAskedAuthorsThatThisFollowerFollows() {
+        UUID me = newUser(unique());
+        UUID followed = newUser(unique());
+        UUID followedNotAsked = newUser(unique());
+        UUID notFollowed = newUser(unique());
+        UUID followsMe = newUser(unique());
+        jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?), (?, ?), (?, ?)",
+                me, followed, me, followedNotAsked, followsMe, me);
+
+        assertThat(follows.findFolloweeIds(me, List.of(followed, notFollowed, followsMe)))
+                .containsExactly(followed);
+        assertThat(follows.findFolloweeIds(notFollowed, List.of(followed, me))).isEmpty();
+    }
 }

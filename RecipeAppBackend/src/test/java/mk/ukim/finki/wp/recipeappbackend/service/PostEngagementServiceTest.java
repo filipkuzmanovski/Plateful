@@ -78,7 +78,7 @@ class PostEngagementServiceTest {
 
     private static PostDto dto(UUID id) {
         return new PostDto(id, null, "v", "p", 5, USER_ID, "ana", null, NOW, 0, 0, false, false, null, null,
-                false, false);
+                false, false, false);
     }
 
     private void postExists(boolean hidden) {

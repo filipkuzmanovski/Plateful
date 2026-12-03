@@ -12,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 public interface FollowRepository extends JpaRepository<Follow, FollowId> {
@@ -47,4 +49,12 @@ public interface FollowRepository extends JpaRepository<Follow, FollowId> {
             ORDER BY f.createdAt DESC, u.id
             """, countQuery = "SELECT COUNT(f) FROM Follow f WHERE f.id.followerId = :userId")
     Page<User> findFollowing(@Param("userId") UUID userId, Pageable pageable);
+
+    /** Which of {@code followeeIds} {@code followerId} follows: one query for a whole page of post authors. */
+    @Query("""
+            SELECT f.id.followeeId FROM Follow f
+            WHERE f.id.followerId = :followerId AND f.id.followeeId IN :followeeIds
+            """)
+    List<UUID> findFolloweeIds(@Param("followerId") UUID followerId,
+                               @Param("followeeIds") Collection<UUID> followeeIds);
 }
