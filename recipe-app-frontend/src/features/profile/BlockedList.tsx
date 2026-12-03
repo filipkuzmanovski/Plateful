@@ -39,8 +39,9 @@ export function BlockedList() {
       toast.error("Couldn't unblock. Please try again.");
     },
     onSettled: (_d, _e, u) => {
-      void queryClient.invalidateQueries({ queryKey: ['user', u.id] });
-      void queryClient.invalidateQueries({ queryKey: ['user', profile?.id] });
+      for (const key of [['user', u.id], ['user', profile?.id], ['feed'], ['userPosts'], ['userRecipes']]) {
+        void queryClient.invalidateQueries({ queryKey: key });
+      }
     },
   });
 

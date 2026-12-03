@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { screen, waitFor, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/server';
-import { renderApp } from '@/test/utils';
+import { renderApp, newTestQueryClient } from '@/test/utils';
 import { profileFixture, pageOf } from '@/test/fixtures';
 import { expectNoEmoji } from '@/test/noEmoji';
 
@@ -153,4 +153,20 @@ test('Unblock removes the row', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Unblock @sam' }));
   await waitFor(() => expect(deleted).toBe(1));
   expect(await screen.findByText("You haven't blocked anyone.")).toBeInTheDocument();
+});
+
+test('Unblock refreshes the feed, posts and recipes as well as the person', async () => {
+  handlers(profileFixture, [{ id: 'u-9', username: 'sam', avatarUrl: null }]);
+  server.use(http.delete(`${BASE}/api/users/u-9/block`, () => new HttpResponse(null, { status: 204 })));
+  const qc = newTestQueryClient();
+  const spy = vi.spyOn(qc, 'invalidateQueries');
+  renderApp('/me', qc);
+  await userEvent.click(await screen.findByRole('button', { name: 'Edit profile' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Unblock @sam' }));
+  await waitFor(() => {
+    const keys = spy.mock.calls.map((c) => JSON.stringify((c[0] as { queryKey: unknown }).queryKey));
+    for (const k of [['user', 'u-9'], ['user', 'u-1'], ['feed'], ['userPosts'], ['userRecipes']]) {
+      expect(keys).toContain(JSON.stringify(k));
+    }
+  });
 });
