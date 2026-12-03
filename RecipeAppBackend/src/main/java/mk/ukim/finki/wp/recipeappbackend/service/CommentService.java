@@ -129,7 +129,7 @@ public class CommentService {
     public void delete(UUID userId, UUID commentId) {
         RecipeComment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
-        parents.requireInteractable(comment, userId);
+        parents.requireDeletable(comment, userId);
 
         boolean isAuthor = comment.getUser().getId().equals(userId);
         User owner = parents.ownerOf(comment);

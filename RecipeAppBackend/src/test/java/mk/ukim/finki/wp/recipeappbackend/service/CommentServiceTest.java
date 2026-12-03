@@ -38,6 +38,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +60,7 @@ class CommentServiceTest {
     private CommentService commentService;
     private ReactionService reactionService;
 
+    private BlockRepository blockRepository;
     private Recipe recipe;
     private RecipeComment shown;
     private RecipeComment hidden;
@@ -72,9 +74,10 @@ class CommentServiceTest {
         when(visibility.isAdmin(adminId)).thenReturn(true);
 
         postRepository = mock(PostRepository.class);
-        PostVisibility postVisibility = new PostVisibility(visibility, new Blocks(mock(BlockRepository.class), visibility));
+        blockRepository = mock(BlockRepository.class);
+        PostVisibility postVisibility = new PostVisibility(visibility, new Blocks(blockRepository, visibility));
         CommentParents parents = new CommentParents(commentRepository, recipeRepository, postRepository,
-                visibility, postVisibility, new Blocks(mock(BlockRepository.class), visibility));
+                visibility, postVisibility, new Blocks(blockRepository, visibility));
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findById(any())).thenAnswer(inv -> Optional.of(User.builder().id(inv.getArgument(0)).build()));
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
@@ -296,6 +299,26 @@ class CommentServiceTest {
         commentService.delete(recipeAuthorId, c.getId());
 
         verify(commentRepository).delete(c);
+    }
+
+    @Test
+    void deletePostComment_acrossABlock_worksForOwnerAndAuthor() {
+        RecipeComment c = postComment(post(null), null); // by commenterId on recipeAuthorId's post
+        when(blockRepository.existsBetween(any(), any())).thenReturn(true); // a block, whichever direction
+
+        commentService.delete(recipeAuthorId, c.getId());
+        commentService.delete(commenterId, c.getId());
+
+        verify(commentRepository, times(2)).delete(c);
+    }
+
+    @Test
+    void deleteRecipeComment_acrossABlock_worksForOwner() {
+        when(blockRepository.existsBetween(any(), any())).thenReturn(true);
+
+        commentService.delete(recipeAuthorId, shown.getId());
+
+        verify(commentRepository).delete(shown);
     }
 
     @Test

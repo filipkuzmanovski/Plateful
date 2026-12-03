@@ -52,6 +52,15 @@ public class CommentParents {
         }
     }
 
+    /** Delete guard: the same live/approved rules as {@link #requireInteractable}, but blocks never apply. */
+    public void requireDeletable(RecipeComment comment, UUID viewerId) {
+        if (comment.getPost() != null) {
+            postVisibility.requireLiveIgnoringBlocks(comment.getPost());
+        } else {
+            recipeVisibility.requireApprovedForInteraction(comment.getRecipe(), viewerId);
+        }
+    }
+
     /** Reads: a recipe or post the viewer may see. */
     public void requireVisible(RecipeComment comment, UUID viewerId) {
         if (comment.getPost() != null) {

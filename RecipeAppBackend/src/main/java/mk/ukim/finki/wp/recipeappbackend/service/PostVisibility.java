@@ -50,6 +50,13 @@ public class PostVisibility {
         }
     }
 
+    /** Deleting a comment: the live rule only, because a block never takes away the right to delete. */
+    public void requireLiveIgnoringBlocks(Post post) {
+        if (!post.isLive()) {
+            throw new PostUnavailableException();
+        }
+    }
+
     /** A block in either direction between the viewer and the author hides the post (admins are exempt). */
     private boolean blockedWithAuthor(Post post, UUID viewerId) {
         return post.getUser() != null && blocks.between(viewerId, post.getUser().getId());
