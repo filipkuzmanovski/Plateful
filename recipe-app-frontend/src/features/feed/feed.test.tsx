@@ -526,3 +526,243 @@ test('feedItem_withoutUsername_showsPlaceholder', async () => {
   await screen.findByText('Caption 1');
   expect(screen.getByRole('link', { name: 'Plateful cook' })).toBeInTheDocument();
 });
+
+// --- Tabs, follow and block in the feed (spec 6.1) ---
+
+/** Answers the feed per tab: `following=true` gets `following`, anything else gets `forYou`. */
+function stubTabs(forYou: Post[], following: Post[], followingNext: string | null = null) {
+  const requests: URL[] = [];
+  server.use(
+    http.get(`${BASE}/api/posts/feed`, ({ request }) => {
+      const url = new URL(request.url);
+      requests.push(url);
+      const items = url.searchParams.get('following') === 'true' ? following : forYou;
+      const later = url.searchParams.has('cursor');
+      return HttpResponse.json({ items: later ? [] : items, nextCursor: later ? null : followingNext, session: '2026-11-08T12:00:00Z' });
+    }),
+  );
+  return requests;
+}
+
+const myCounts = (followingCount: number) =>
+  server.use(http.get(`${BASE}/api/users/u-1`, () => HttpResponse.json({
+    id: 'u-1', username: 'jane_doe', avatarUrl: null, followerCount: 0, followingCount, followedByMe: false, blockedByMe: false,
+  })));
+
+test('tabs_signedIn_showForYouAndFollowing', async () => {
+  stubFeed([post(1)]);
+  renderApp('/feed');
+  await waitForFeed();
+  const tabs = screen.getByRole('navigation', { name: 'Feed' });
+  expect(within(tabs).getByRole('link', { name: 'For you' })).toHaveAttribute('aria-current', 'page');
+  expect(within(tabs).getByRole('link', { name: 'Following' })).toHaveAttribute('href', '/feed?tab=following');
+  expect(within(tabs).getByRole('link', { name: 'Following' })).not.toHaveAttribute('aria-current');
+});
+
+test('tabs_signedOut_onlyTheFeed_andTabFollowingFallsBackToForYou', async () => {
+  state.signedIn = false;
+  const requests = stubFeed([post(1)]);
+  renderApp('/feed?tab=following');
+  await waitForFeed();
+  expect(screen.queryByRole('navigation', { name: 'Feed' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('link', { name: 'Following' })).not.toBeInTheDocument();
+  expect(requests.length).toBeGreaterThan(0);
+  for (const r of requests) expect(r.searchParams.get('following')).toBeNull();
+  expect(screen.queryByText("Couldn't load the feed.")).not.toBeInTheDocument();
+});
+
+test('tabFollowing_requestsFollowingTrue_onEveryPage', async () => {
+  const requests = stubTabs([], [post(1)], 'c-1');
+  renderApp('/feed?tab=following');
+  await waitFor(() => expect(requests).toHaveLength(2));
+  expect(requests[0].searchParams.get('following')).toBe('true');
+  expect(requests[1].searchParams.get('following')).toBe('true');
+  expect(requests[1].searchParams.get('cursor')).toBe('c-1');
+  expect(screen.getByRole('link', { name: 'Following' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('switchingTabs_showsEachTabsOwnList', async () => {
+  const requests = stubTabs([post(1)], [post(2)]);
+  const user = userEvent.setup();
+  renderApp('/feed');
+  expect(await screen.findByText('Caption 1')).toBeInTheDocument();
+
+  await user.click(screen.getByRole('link', { name: 'Following' }));
+  expect(await screen.findByText('Caption 2')).toBeInTheDocument();
+  expect(screen.queryByText('Caption 1')).not.toBeInTheDocument();
+  expect(requests.at(-1)!.searchParams.get('following')).toBe('true');
+
+  // Back on For you, the cached list comes back without mixing in the other tab's posts.
+  await user.click(screen.getByRole('link', { name: 'For you' }));
+  expect(await screen.findByText('Caption 1')).toBeInTheDocument();
+  expect(screen.queryByText('Caption 2')).not.toBeInTheDocument();
+});
+
+test('emptyFollowing_followingNobody_showsFollowCooksAndGoToForYou', async () => {
+  const requests = stubTabs([post(1)], []);
+  myCounts(0);
+  const user = userEvent.setup();
+  const { container } = renderApp('/feed?tab=following');
+  expect(await screen.findByText('Follow cooks to see their posts here.')).toBeInTheDocument();
+  const go = screen.getByRole('link', { name: 'Go to For you' });
+  expect(go).toHaveAttribute('href', '/feed');
+  expect(screen.queryByText("You're all caught up.")).not.toBeInTheDocument();
+  expectNoEmoji(container);
+
+  await user.click(go);
+  expect(await screen.findByText('Caption 1')).toBeInTheDocument();
+  expect(requests.at(-1)!.searchParams.get('following')).toBeNull();
+});
+
+test('emptyFollowing_followingSomeone_isAllCaughtUp', async () => {
+  stubTabs([], []);
+  myCounts(3);
+  renderApp('/feed?tab=following');
+  expect(await screen.findByText("You're all caught up.")).toBeInTheDocument();
+  expect(screen.queryByText('Follow cooks to see their posts here.')).not.toBeInTheDocument();
+});
+
+test('followingList_endsWithAllCaughtUp', async () => {
+  stubTabs([], [post(1, { authorFollowedByMe: true })]);
+  renderApp('/feed?tab=following');
+  await screen.findByText('Caption 1');
+  expect(await screen.findByText("You're all caught up.")).toBeInTheDocument();
+});
+
+test('followButton_followsAndBecomesFollowing_forEveryPostByThatAuthor', async () => {
+  stubFeed([post(1, { authorId: 'u-7', authorUsername: 'ana' }), post(2, { authorId: 'u-7', authorUsername: 'ana' })]);
+  const calls: string[] = [];
+  server.use(http.put(`${BASE}/api/users/u-7/follow`, () => { calls.push('PUT'); return new HttpResponse(null, { status: 204 }); }));
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await waitForFeed();
+  const follows = screen.getAllByRole('button', { name: 'Follow' });
+  expect(follows).toHaveLength(2);
+
+  await user.click(follows[0]);
+  await waitFor(() => expect(calls).toEqual(['PUT']));
+  expect(screen.getAllByRole('button', { name: 'Following' })).toHaveLength(2);
+  expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
+});
+
+test('followButton_isGoneOnTheNextLoad', async () => {
+  stubFeed([post(1, { authorId: 'u-7', authorUsername: 'ana' })]);
+  server.use(http.put(`${BASE}/api/users/u-7/follow`, () => new HttpResponse(null, { status: 204 })));
+  const qc = newTestQueryClient();
+  const user = userEvent.setup();
+  const first = renderApp('/feed', qc);
+  await waitForFeed();
+  await user.click(screen.getByRole('button', { name: 'Follow' }));
+  await screen.findByRole('button', { name: 'Following' });
+  await waitFor(() => expect(qc.isMutating()).toBe(0));
+  first.unmount();
+
+  renderApp('/feed', qc);
+  await waitForFeed();
+  expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Following' })).not.toBeInTheDocument();
+});
+
+test('followButton_absentOnOwnPostsAndFollowedAuthors', async () => {
+  stubFeed([post(1, { mine: true }), post(2, { authorId: 'u-8', authorFollowedByMe: true })]);
+  renderApp('/feed');
+  await waitForFeed();
+  expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Following' })).not.toBeInTheDocument();
+});
+
+test('followButton_failure_goesBackToFollow', async () => {
+  stubFeed([post(1, { authorId: 'u-7' })]);
+  server.use(http.put(`${BASE}/api/users/u-7/follow`, () => HttpResponse.json({ status: 500, detail: 'x' }, { status: 500 })));
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await waitForFeed();
+  await user.click(screen.getByRole('button', { name: 'Follow' }));
+  expect(await screen.findByText("Couldn't update your follow. Please try again.")).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument();
+});
+
+test('followButton_signedOut_goesToSignIn', async () => {
+  state.signedIn = false;
+  stubFeed([post(1, { authorId: 'u-7' })]);
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await user.click(await screen.findByRole('button', { name: 'Follow' }));
+  expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
+});
+
+test('block_removesThatAuthorsPostsInPlace_withoutRefetchingTheFeed', async () => {
+  const requests = stubFeed([
+    post(1, { authorId: 'u-7', authorUsername: 'ana' }),
+    post(2, { authorId: 'u-8', authorUsername: 'bo' }),
+    post(3, { authorId: 'u-7', authorUsername: 'ana' }),
+  ]);
+  const blocked: string[] = [];
+  server.use(
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+    http.put(`${BASE}/api/users/u-7/block`, () => { blocked.push('u-7'); return new HttpResponse(null, { status: 204 }); }),
+  );
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await waitForFeed();
+  await user.click(screen.getAllByRole('button', { name: 'More' })[0]);
+  await user.click(screen.getByRole('button', { name: 'Block @ana' }));
+  const dialog = await screen.findByRole('dialog');
+  expect(within(dialog).getByText('Block @ana?')).toBeInTheDocument();
+  expect(within(dialog).getByText(
+    "They won't be able to see your posts, comments or profile, and you won't see theirs. They won't be told.",
+  )).toBeInTheDocument();
+  await user.click(within(dialog).getByRole('button', { name: 'Block' }));
+
+  await waitFor(() => expect(blocked).toEqual(['u-7']));
+  await waitFor(() => expect(screen.queryByText('Caption 1')).not.toBeInTheDocument());
+  expect(screen.queryByText('Caption 3')).not.toBeInTheDocument();
+  expect(screen.getByText('Caption 2')).toBeInTheDocument();
+  // The list is filtered where it is: no refetch that would start the feed over.
+  await new Promise((r) => setTimeout(r, 50));
+  expect(requests).toHaveLength(1);
+  expect(screen.queryByText('Caption 1')).not.toBeInTheDocument();
+});
+
+test('block_keepsTheViewerOnThePostAfterTheBlockedOne', async () => {
+  stubFeed([
+    post(1, { authorId: 'u-7', authorUsername: 'ana' }),
+    post(2, { authorId: 'u-8', authorUsername: 'bo' }),
+    post(3, { authorId: 'u-7', authorUsername: 'ana' }),
+    post(4, { authorId: 'u-9', authorUsername: 'cy' }),
+  ]);
+  server.use(
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+    http.put(`${BASE}/api/users/u-7/block`, () => new HttpResponse(null, { status: 204 })),
+  );
+  const scrolled: string[] = [];
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+    scrolled.push(this.getAttribute('aria-label') ?? '');
+  });
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await waitForFeed();
+  showPost(2);
+  await user.click(screen.getAllByRole('button', { name: 'More' })[2]);
+  await user.click(screen.getByRole('button', { name: 'Block @ana' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Block' }));
+
+  // Post 1 (above) went too, so without help the screen would skip from post 3 past post 4.
+  await waitFor(() => expect(scrolled).toEqual(['Video by @cy']));
+});
+
+test('block_notOfferedOnOwnPosts', async () => {
+  stubFeed([post(1, { mine: true })]);
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await user.click(await screen.findByRole('button', { name: 'More' }));
+  expect(screen.queryByRole('button', { name: /^Block/ })).not.toBeInTheDocument();
+});
+
+test('tabsAndFollowHaveNoEmoji', async () => {
+  stubFeed([post(1, { authorId: 'u-7' })]);
+  const { container } = renderApp('/feed');
+  await waitForFeed();
+  expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument();
+  expectNoEmoji(container);
+});

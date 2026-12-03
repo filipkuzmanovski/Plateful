@@ -26,11 +26,15 @@ export function BlockDialog({ user, onBlocked }: { user: UserDisplay; onBlocked:
     mutationFn: () => block(user.id),
     onSuccess: () => {
       setOpen(false);
+      // First, so the feed can filter its loaded list in place before it is marked stale below.
+      onBlocked();
       // Blocking drops follows both ways and hides the person's posts, so everything that lists them is stale.
-      for (const key of [['user', user.id], ['user', me?.id], ['feed'], ['userPosts'], ['userRecipes'], ['followers'], ['following']]) {
+      for (const key of [['user', user.id], ['user', me?.id], ['userPosts'], ['userRecipes'], ['followers'], ['following']]) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
-      onBlocked();
+      // The feed is only marked stale: refetching an open feed would start it over under the viewer. It loads
+      // fresh next time; the feed page drops the person's posts from the list it already has (onBlocked).
+      void queryClient.invalidateQueries({ queryKey: ['feed'], refetchType: 'none' });
     },
     onError: (e) => {
       close();

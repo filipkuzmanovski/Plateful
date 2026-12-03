@@ -18,24 +18,32 @@ async function loadStartPost(id: string): Promise<Post | null> {
   }
 }
 
+/** "For you" is everyone's posts; "Following" only those of people the viewer follows (signed in only). */
+export type FeedTab = 'for-you' | 'following';
+
 /**
  * The feed as an infinite list. The first page is fetched without a session; every later page sends back the
  * session the first page returned, so posts created or watched during the visit neither move nor repeat. With
  * `startPostId` that post goes first and is dropped from the pages after it. Nothing refetches on its own: a
- * refetch mid-visit would swap the post under the viewer's thumb.
+ * refetch mid-visit would swap the post under the viewer's thumb. The tab is part of the key, so the two lists
+ * never mix.
  */
-export function useFeed(startPostId?: string) {
+export function useFeed(startPostId?: string, tab: FeedTab = 'for-you') {
   const { status, profile } = useAuth();
+  const following = tab === 'following';
   return useInfiniteQuery({
-    queryKey: ['feed', profile?.id ?? null, startPostId ?? null],
+    queryKey: ['feed', profile?.id ?? null, tab, startPostId ?? null],
     enabled: status !== 'loading',
     initialPageParam: null as Cursor | null,
     queryFn: async ({ pageParam }): Promise<FeedResultPage> => {
       if (pageParam) {
-        const page = await getFeed(pageParam.session, pageParam.cursor);
+        const page = await getFeed(pageParam.session, pageParam.cursor, following);
         return { ...page, items: page.items.filter((p) => p.id !== startPostId), unavailable: false };
       }
-      const [page, start] = await Promise.all([getFeed(null, null), startPostId ? loadStartPost(startPostId) : null]);
+      const [page, start] = await Promise.all([
+        getFeed(null, null, following),
+        startPostId ? loadStartPost(startPostId) : null,
+      ]);
       const rest = page.items.filter((p) => p.id !== startPostId);
       return { ...page, items: start ? [start, ...rest] : rest, unavailable: !!startPostId && !start };
     },
@@ -61,4 +69,24 @@ export function removePostFromFeed(queryClient: QueryClient, id: string) {
     data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((p) => p.id !== id) })) },
   );
   queryClient.removeQueries({ queryKey: ['post', id] });
+}
+
+/** Changes every loaded post by one author, in both tabs, without refetching (e.g. after following them). */
+export function patchAuthor(queryClient: QueryClient, authorId: string, change: (post: Post) => Post) {
+  queryClient.setQueriesData<InfiniteData<FeedResultPage>>({ queryKey: ['feed'] }, (data) =>
+    data && {
+      ...data,
+      pages: data.pages.map((page) => ({ ...page, items: page.items.map((p) => (p.authorId === authorId ? change(p) : p)) })),
+    },
+  );
+}
+
+/**
+ * Takes every loaded post by one author out of both tabs, after blocking them. The list is filtered where it is
+ * rather than refetched, so the viewer stays in place; later pages come from the server without them.
+ */
+export function removeAuthorFromFeed(queryClient: QueryClient, authorId: string) {
+  queryClient.setQueriesData<InfiniteData<FeedResultPage>>({ queryKey: ['feed'] }, (data) =>
+    data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((p) => p.authorId !== authorId) })) },
+  );
 }
