@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.CommentReactionCreateDto;
@@ -30,17 +31,20 @@ public class ReactionService {
     private final RecipeVisibility visibility;
     private final CommentParents parents;
     private final AvatarPaths avatarPaths;
+    private final UsernameGuard usernameGuard;
 
     public ReactionService(CommentReactionRepository reactionRepository,
                            RecipeCommentRepository commentRepository,
                            RecipeVisibility visibility,
                            CommentParents parents,
-                           AvatarPaths avatarPaths) {
+                           AvatarPaths avatarPaths,
+                           UsernameGuard usernameGuard) {
         this.reactionRepository = reactionRepository;
         this.commentRepository = commentRepository;
         this.visibility = visibility;
         this.parents = parents;
         this.avatarPaths = avatarPaths;
+        this.usernameGuard = usernameGuard;
     }
 
     /**
@@ -50,6 +54,7 @@ public class ReactionService {
      */
     @Transactional
     public void react(UUID userId, UUID commentId, CommentReactionCreateDto dto) {
+        usernameGuard.require(userId);
         RecipeComment comment = findComment(commentId);
         parents.requireInteractable(comment, userId);
         if (comment.getHiddenAt() != null) {

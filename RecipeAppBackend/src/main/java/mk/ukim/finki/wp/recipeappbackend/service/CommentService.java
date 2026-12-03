@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeCommentCreateDto;
@@ -49,6 +50,7 @@ public class CommentService {
     private final PostVisibility postVisibility;
     private final CommentParents parents;
     private final AvatarPaths avatarPaths;
+    private final UsernameGuard usernameGuard;
 
     public CommentService(RecipeCommentRepository commentRepository,
                           CommentReactionRepository reactionRepository,
@@ -58,7 +60,8 @@ public class CommentService {
                           RecipeVisibility visibility,
                           PostVisibility postVisibility,
                           CommentParents parents,
-                          AvatarPaths avatarPaths) {
+                          AvatarPaths avatarPaths,
+                          UsernameGuard usernameGuard) {
         this.commentRepository = commentRepository;
         this.reactionRepository = reactionRepository;
         this.recipeRepository = recipeRepository;
@@ -68,10 +71,12 @@ public class CommentService {
         this.postVisibility = postVisibility;
         this.parents = parents;
         this.avatarPaths = avatarPaths;
+        this.usernameGuard = usernameGuard;
     }
 
     @Transactional
     public RecipeCommentDisplayDto add(UUID userId, UUID recipeId, RecipeCommentCreateDto dto) {
+        usernameGuard.require(userId);
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipe", recipeId));
         visibility.requireApprovedForInteraction(recipe, userId);
@@ -83,6 +88,7 @@ public class CommentService {
 
     @Transactional
     public RecipeCommentDisplayDto addToPost(UUID userId, UUID postId, RecipeCommentCreateDto dto) {
+        usernameGuard.require(userId);
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
         postVisibility.requireLiveForInteraction(post, userId);
@@ -95,6 +101,7 @@ public class CommentService {
     /** Author-only. */
     @Transactional
     public RecipeCommentDisplayDto edit(UUID userId, UUID commentId, RecipeCommentCreateDto dto) {
+        usernameGuard.require(userId);
         // Row lock: a report hiding this comment must not be overwritten by the edit's write, or the reverse.
         RecipeComment comment = commentRepository.findForUpdateById(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));

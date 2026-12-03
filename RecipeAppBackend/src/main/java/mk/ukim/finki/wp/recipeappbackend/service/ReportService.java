@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ReportException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.ReportReason;
@@ -57,29 +58,34 @@ public class ReportService {
     private final PostRepository postRepository;
     private final CommentParents commentParents;
     private final Clock clock;
+    private final UsernameGuard usernameGuard;
 
     @Autowired
     public ReportService(ContentReportRepository reportRepository,
                          RecipeRepository recipeRepository,
                          PostRepository postRepository,
-                         CommentParents commentParents) {
-        this(reportRepository, recipeRepository, postRepository, commentParents, Clock.systemUTC());
+                         CommentParents commentParents,
+                         UsernameGuard usernameGuard) {
+        this(reportRepository, recipeRepository, postRepository, commentParents, usernameGuard, Clock.systemUTC());
     }
 
     ReportService(ContentReportRepository reportRepository,
                   RecipeRepository recipeRepository,
                   PostRepository postRepository,
                   CommentParents commentParents,
+                  UsernameGuard usernameGuard,
                   Clock clock) {
         this.reportRepository = reportRepository;
         this.recipeRepository = recipeRepository;
         this.postRepository = postRepository;
         this.commentParents = commentParents;
         this.clock = clock;
+        this.usernameGuard = usernameGuard;
     }
 
     @Transactional
     public void report(UUID reporterId, ReportCreateDto dto) {
+        usernameGuard.require(reporterId);
         int targets = (dto.recipeId() != null ? 1 : 0) + (dto.commentId() != null ? 1 : 0)
                 + (dto.postId() != null ? 1 : 0);
         if (targets != 1) {

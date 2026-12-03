@@ -114,6 +114,22 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** No username yet: 403 with code "username_required". */
+    @ExceptionHandler(UsernameRequiredException.class)
+    ProblemDetail handleUsernameRequired(UsernameRequiredException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setProperty("code", "username_required");
+        return problem;
+    }
+
+    /** An avatar path that is not the caller's own uploaded image: 400 with code "invalid_avatar". */
+    @ExceptionHandler(InvalidAvatarException.class)
+    ProblemDetail handleInvalidAvatar(InvalidAvatarException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setProperty("code", "invalid_avatar");
+        return problem;
+    }
+
     @ExceptionHandler(ForbiddenOperationException.class)
     ProblemDetail handleForbidden(ForbiddenOperationException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());

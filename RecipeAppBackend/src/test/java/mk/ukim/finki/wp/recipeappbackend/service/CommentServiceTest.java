@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
@@ -41,6 +42,8 @@ import static org.mockito.Mockito.when;
 
 /** Spec 3.2: a hidden comment is listed only for its author and admins, and takes no edits or new reactions. */
 class CommentServiceTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private final UUID recipeAuthorId = UUID.randomUUID();
     private final UUID commenterId = UUID.randomUUID();
@@ -74,8 +77,8 @@ class CommentServiceTest {
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findById(any())).thenAnswer(inv -> Optional.of(User.builder().id(inv.getArgument(0)).build()));
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
-                postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"));
-        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents, new AvatarPaths("https://x/avatars"));
+                postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard);
+        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard);
 
         recipe = Recipe.builder().id(UUID.randomUUID()).title("Soup").status(RecipeStatus.APPROVED)
                 .everApproved(true).user(User.builder().id(recipeAuthorId).build()).build();
@@ -337,5 +340,21 @@ class CommentServiceTest {
         var order = org.mockito.Mockito.inOrder(postRepository, commentRepository);
         order.verify(postRepository).findForUpdateById(live.getId());
         order.verify(commentRepository).findForUpdateById(c.getId());
+    }
+
+    @Test
+    void userWithoutUsername_cannotCommentEditOrReact() {
+        org.mockito.Mockito.doThrow(new mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException())
+                .when(usernameGuard).require(commenterId);
+        assertThatThrownBy(() -> commentService.add(commenterId, recipe.getId(), new RecipeCommentCreateDto("Hi")))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        assertThatThrownBy(() -> commentService.addToPost(commenterId, UUID.randomUUID(), new RecipeCommentCreateDto("Hi")))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        assertThatThrownBy(() -> commentService.edit(commenterId, shown.getId(), new RecipeCommentCreateDto("Hi")))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        assertThatThrownBy(() -> reactionService.react(commenterId, shown.getId(), new CommentReactionCreateDto(true)))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        verify(commentRepository, never()).save(any());
+        verify(reactionRepository, never()).upsertReaction(any(), any(), anyBoolean());
     }
 }

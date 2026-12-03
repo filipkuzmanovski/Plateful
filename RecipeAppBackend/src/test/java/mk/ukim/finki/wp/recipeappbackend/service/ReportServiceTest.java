@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ReportException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
@@ -50,6 +51,8 @@ import static org.mockito.Mockito.when;
 
 /** Spec 3.3: the reporting rules, their order, the row lock and hiding at the third distinct reporter. */
 class ReportServiceTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private static final Instant NOW = Instant.parse("2026-11-07T12:00:00Z");
     private static final OffsetDateTime NOW_UTC = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC);
@@ -76,7 +79,7 @@ class ReportServiceTest {
         service = new ReportService(reportRepository, recipeRepository, postRepository,
                 new CommentParents(commentRepository, recipeRepository, postRepository,
                         mock(RecipeVisibility.class), mock(PostVisibility.class)),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                usernameGuard, Clock.fixed(NOW, ZoneOffset.UTC));
 
         recipe = recipe(RecipeStatus.APPROVED, null);
         comment = comment(recipe, null);
@@ -694,5 +697,15 @@ class ReportServiceTest {
         assertThat(mine.postIds()).containsExactly(p.getId());
         assertThat(mine.recipeIds()).isEmpty();
         assertThat(service.mine(reporterId, null, UUID.randomUUID(), null).postIds()).isEmpty();
+    }
+
+    @Test
+    void userWithoutUsername_cannotReport() {
+        org.mockito.Mockito.doThrow(new mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException())
+                .when(usernameGuard).require(reporterId);
+        assertThatThrownBy(() -> service.report(reporterId, recipeReport(recipe.getId())))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+        verify(reportRepository, never()).save(any());
     }
 }

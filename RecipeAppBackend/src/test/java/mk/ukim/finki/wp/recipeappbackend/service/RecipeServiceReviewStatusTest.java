@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.nutrition.NutritionEstimates;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.CuisineCatalog;
@@ -38,6 +39,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RecipeServiceReviewStatusTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private static final String BASE = "https://x/recipe-photos";
 
@@ -70,7 +73,7 @@ class RecipeServiceReviewStatusTest {
                 new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 visibility,
                 mock(RecipeLikeRepository.class),
-                mock(NutritionEstimates.class));
+                mock(NutritionEstimates.class), usernameGuard);
         owner = User.builder().id(userId).build();
         when(userRepository.findById(userId)).thenReturn(Optional.of(owner));
         when(recipeRepository.save(any(Recipe.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -237,5 +240,16 @@ class RecipeServiceReviewStatusTest {
 
         assertThat(recipe.getRevision()).isEqualTo(3);
         assertThat(recipe.getStatus()).isEqualTo(RecipeStatus.REJECTED);
+    }
+
+    @Test
+    void userWithoutUsername_cannotCreateOrUpdate() {
+        org.mockito.Mockito.doThrow(new mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException())
+                .when(usernameGuard).require(userId);
+        assertThatThrownBy(() -> service.create(userId, dto("Soup")))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        assertThatThrownBy(() -> service.update(userId, UUID.randomUUID(), dto("Soup")))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        verify(recipeRepository, never()).save(any());
     }
 }

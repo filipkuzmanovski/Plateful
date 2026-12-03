@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.nutrition.NutritionEstimates;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.CuisineCatalog;
@@ -40,6 +41,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class RecipeServiceBrowseTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private RecipeRepository recipeRepository;
     private RecipeService service;
@@ -64,7 +67,7 @@ class RecipeServiceBrowseTest {
                 new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 visibility,
                 likeRepository,
-                mock(NutritionEstimates.class));
+                mock(NutritionEstimates.class), usernameGuard);
     }
 
     private static RecipeFilter cuisineFilter(String... cuisines) {

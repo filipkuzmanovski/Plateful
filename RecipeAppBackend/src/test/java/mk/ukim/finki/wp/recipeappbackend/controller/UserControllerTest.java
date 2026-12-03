@@ -8,6 +8,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
+import mk.ukim.finki.wp.recipeappbackend.exception.InvalidAvatarException;
+import mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException;
+import mk.ukim.finki.wp.recipeappbackend.service.AvatarService;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeService;
 import mk.ukim.finki.wp.recipeappbackend.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -30,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -47,6 +51,8 @@ class UserControllerTest {
     UserService userService;
     @MockitoBean
     RecipeService recipeService;
+    @MockitoBean
+    AvatarService avatarService;
     @MockitoBean
     JwtDecoder jwtDecoder; // satisfies SecurityConfig's resource-server wiring
     @MockitoBean
@@ -229,5 +235,57 @@ class UserControllerTest {
                 .andExpect(status().isOk());
 
         verify(recipeService).getByAuthor(eq(otherId), eq(USER_ID), any());
+    }
+
+    @Test
+    void putAvatar_passesPathAndReturnsProfile() throws Exception {
+        when(avatarService.set(USER_ID, "p/a.webp"))
+                .thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", "jane", "https://x/avatars/p/a.webp", false, 0, false));
+
+        mockMvc.perform(put("/api/users/me/avatar").with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"path\":\"p/a.webp\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").value("https://x/avatars/p/a.webp"));
+    }
+
+    @Test
+    void putAvatar_invalid_is400WithCode() throws Exception {
+        when(avatarService.set(eq(USER_ID), any())).thenThrow(new InvalidAvatarException("Pick a photo you uploaded."));
+
+        mockMvc.perform(put("/api/users/me/avatar").with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"path\":\"nope\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_avatar"));
+    }
+
+    @Test
+    void putAvatar_noUsername_is403WithCode() throws Exception {
+        when(avatarService.set(eq(USER_ID), any())).thenThrow(new UsernameRequiredException());
+
+        mockMvc.perform(put("/api/users/me/avatar").with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"path\":\"p/a.webp\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("username_required"))
+                .andExpect(jsonPath("$.detail").value("Pick a username first."));
+    }
+
+    @Test
+    void deleteAvatar_returnsProfile() throws Exception {
+        when(avatarService.remove(USER_ID))
+                .thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", "jane", null, false, 0, false));
+
+        mockMvc.perform(delete("/api/users/me/avatar").with(authed()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").doesNotExist());
+    }
+
+    @Test
+    void avatarEndpoints_withoutToken_are401() throws Exception {
+        mockMvc.perform(put("/api/users/me/avatar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"path\":\"p/a.webp\"}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/users/me/avatar")).andExpect(status().isUnauthorized());
     }
 }

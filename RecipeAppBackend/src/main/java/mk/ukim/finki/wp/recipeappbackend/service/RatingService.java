@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeRatingCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeRatingDisplayDto;
@@ -29,15 +30,18 @@ public class RatingService {
     private final RecipeRepository recipeRepository;
     private final RecipeVisibility visibility;
     private final AvatarPaths avatarPaths;
+    private final UsernameGuard usernameGuard;
 
     public RatingService(RecipeRatingRepository ratingRepository,
                          RecipeRepository recipeRepository,
                          RecipeVisibility visibility,
-                         AvatarPaths avatarPaths) {
+                         AvatarPaths avatarPaths,
+                         UsernameGuard usernameGuard) {
         this.ratingRepository = ratingRepository;
         this.recipeRepository = recipeRepository;
         this.visibility = visibility;
         this.avatarPaths = avatarPaths;
+        this.usernameGuard = usernameGuard;
     }
 
     /**
@@ -49,6 +53,7 @@ public class RatingService {
      */
     @Transactional
     public void rate(UUID userId, UUID recipeId, RecipeRatingCreateDto dto) {
+        usernameGuard.require(userId);
         visibility.requireApprovedForInteraction(findRecipe(recipeId), userId);
         ratingRepository.upsertRating(recipeId, userId, dto.rating());
     }

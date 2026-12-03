@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Deletes files from the recipe-videos bucket through the Supabase Storage API, using the service-role key
+ * Deletes files from a storage bucket (recipe-videos, avatars) through the Supabase Storage API, using the service-role key
  * (environment only). It never throws: with no key, or when the call fails, it logs a warning that names
  * the paths and nothing else (never the key, never the response) and returns.
  */
@@ -53,7 +53,7 @@ public class PostFileDeleter {
         return factory;
     }
 
-    public void delete(List<String> paths) {
+    public void delete(String bucket, List<String> paths) {
         if (paths.isEmpty()) {
             return;
         }
@@ -63,7 +63,7 @@ public class PostFileDeleter {
         }
         try {
             client.method(HttpMethod.DELETE)
-                    .uri("/storage/v1/object/recipe-videos")
+                    .uri("/storage/v1/object/{bucket}", bucket)
                     .header("Authorization", "Bearer " + serviceRoleKey)
                     .header("apikey", serviceRoleKey)
                     .contentType(MediaType.APPLICATION_JSON)

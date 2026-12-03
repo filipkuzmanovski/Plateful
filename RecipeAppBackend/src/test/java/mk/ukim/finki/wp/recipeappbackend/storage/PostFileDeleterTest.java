@@ -61,7 +61,7 @@ class PostFileDeleterTest {
                 .andExpect(jsonPath("$.prefixes[1]").value("u/poster.jpg"))
                 .andRespond(withSuccess("[]", org.springframework.http.MediaType.APPLICATION_JSON));
 
-        deleter.delete(PATHS);
+        deleter.delete("recipe-videos", PATHS);
 
         server.verify();
     }
@@ -70,7 +70,7 @@ class PostFileDeleterTest {
     void delete_blankKey_skipsWithoutRequest() {
         PostFileDeleter deleter = deleterWithKey("");
 
-        deleter.delete(PATHS);
+        deleter.delete("recipe-videos", PATHS);
 
         server.verify(); // no expectations were set, so any request would have failed
         assertThat(logs.list).hasSize(1);
@@ -82,7 +82,7 @@ class PostFileDeleterTest {
         PostFileDeleter deleter = deleterWithKey(KEY);
         server.expect(requestTo(URL + "/storage/v1/object/recipe-videos")).andRespond(withServerError());
 
-        deleter.delete(PATHS);
+        deleter.delete("recipe-videos", PATHS);
 
         server.verify();
         assertThat(logs.list).hasSize(1);
@@ -93,13 +93,26 @@ class PostFileDeleterTest {
     void delete_neverLogsKey() {
         PostFileDeleter failing = deleterWithKey(KEY);
         server.expect(requestTo(URL + "/storage/v1/object/recipe-videos")).andRespond(withServerError());
-        failing.delete(PATHS);
-        deleterWithKey("").delete(PATHS);
+        failing.delete("recipe-videos", PATHS);
+        deleterWithKey("").delete("recipe-videos", PATHS);
 
         assertThat(logs.list).isNotEmpty();
         for (ILoggingEvent event : logs.list) {
             assertThat(event.getFormattedMessage()).doesNotContain(KEY);
             assertThat(event.getThrowableProxy()).isNull();
         }
+    }
+
+    @Test
+    void delete_avatarsBucket_callsTheAvatarsEndpoint() {
+        PostFileDeleter deleter = deleterWithKey(KEY);
+        server.expect(requestTo(URL + "/storage/v1/object/avatars"))
+                .andExpect(method(HttpMethod.DELETE))
+                .andExpect(jsonPath("$.prefixes[0]").value("u/old.webp"))
+                .andRespond(withSuccess("[]", org.springframework.http.MediaType.APPLICATION_JSON));
+
+        deleter.delete("avatars", List.of("u/old.webp"));
+
+        server.verify();
     }
 }

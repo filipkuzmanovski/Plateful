@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.CuisineCatalog;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.InvalidCuisineException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
@@ -74,6 +75,7 @@ public class RecipeService {
     private final RecipeVisibility visibility;
     private final RecipeLikeRepository likeRepository;
     private final NutritionEstimates estimates;
+    private final UsernameGuard usernameGuard;
 
     public RecipeService(RecipeRepository recipeRepository,
                          RecipeIngredientRepository ingredientRepository,
@@ -87,7 +89,8 @@ public class RecipeService {
                          AvatarPaths avatarPaths,
                          RecipeVisibility visibility,
                          RecipeLikeRepository likeRepository,
-                         NutritionEstimates estimates) {
+                         NutritionEstimates estimates,
+                         UsernameGuard usernameGuard) {
         this.recipeRepository = recipeRepository;
         this.ingredientRepository = ingredientRepository;
         this.ratingRepository = ratingRepository;
@@ -101,6 +104,7 @@ public class RecipeService {
         this.visibility = visibility;
         this.likeRepository = likeRepository;
         this.estimates = estimates;
+        this.usernameGuard = usernameGuard;
     }
 
     /**
@@ -110,6 +114,7 @@ public class RecipeService {
      */
     @Transactional
     public RecipeDisplayDto create(UUID userId, RecipeCreateDto dto) {
+        usernameGuard.require(userId);
         User owner = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
 
@@ -208,6 +213,7 @@ public class RecipeService {
      */
     @Transactional
     public RecipeDisplayDto update(UUID userId, UUID recipeId, RecipeCreateDto dto) {
+        usernameGuard.require(userId);
         // Row lock, shared by edits, deletes, reports, dismissals and admin removal: they serialize per recipe, so
         // none overwrites another's columns (Recipe has no @Version, every column is written on flush).
         Recipe recipe = recipeRepository.findForReviewById(recipeId)

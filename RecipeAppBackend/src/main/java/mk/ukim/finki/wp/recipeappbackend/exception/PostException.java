@@ -40,6 +40,11 @@ public class PostException extends RuntimeException {
                 "Posting is paused while we free up space.");
     }
 
+    public static PostException photoStorageFull() {
+        return new PostException(HttpStatus.INSUFFICIENT_STORAGE, STORAGE_FULL,
+                "Photo uploads are paused while we free up space.");
+    }
+
     public HttpStatus getStatus() {
         return status;
     }

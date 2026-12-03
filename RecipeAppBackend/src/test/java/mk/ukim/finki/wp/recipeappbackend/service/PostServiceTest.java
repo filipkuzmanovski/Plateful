@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.PostException;
@@ -49,6 +50,8 @@ import static org.mockito.Mockito.when;
 
 /** Spec 4.1 to 4.3: posting rules and their order, editing, deleting, visibility and the batched DTOs. */
 class PostServiceTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private static final UUID USER_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID OTHER_ID = UUID.fromString("99999999-9999-9999-9999-999999999999");
@@ -97,7 +100,7 @@ class PostServiceTest {
             return p;
         });
         service = new PostService(posts, likes, saves, comments, recipes, users, new RecipeVideoPaths(BASE), new AvatarPaths("https://x/avatars"),
-                new PostVisibility(recipeVisibility), storage, events, Clock.fixed(NOW, ZoneOffset.UTC));
+                new PostVisibility(recipeVisibility), storage, events, usernameGuard, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static RecipeVideoCreateDto video() {
@@ -382,5 +385,16 @@ class PostServiceTest {
 
         when(posts.countByUserIdAndCreatedAtAfter(any(), any())).thenReturn(0L);
         assertThat(service.canPost(USER_ID)).isEqualTo(new CanPostDto(true, null));
+    }
+
+    @Test
+    void userWithoutUsername_cannotCreateOrUpdate() {
+        org.mockito.Mockito.doThrow(new mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException())
+                .when(usernameGuard).require(USER_ID);
+        assertThatThrownBy(() -> service.create(USER_ID, new PostCreateDto(null, null, video())))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        assertThatThrownBy(() -> service.update(USER_ID, POST_ID, new mk.ukim.finki.wp.recipeappbackend.model.createDTO.PostUpdateDto("x", null)))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        verify(posts, never()).save(any());
     }
 }

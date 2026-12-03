@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.PostException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
@@ -64,6 +65,7 @@ public class PostService {
     private final PostVisibility visibility;
     private final StorageGuard storageGuard;
     private final ApplicationEventPublisher events;
+    private final UsernameGuard usernameGuard;
     private final Clock clock;
 
     @Autowired
@@ -77,9 +79,10 @@ public class PostService {
                        AvatarPaths avatarPaths,
                        PostVisibility visibility,
                        StorageGuard storageGuard,
-                       ApplicationEventPublisher events) {
+                       ApplicationEventPublisher events,
+                       UsernameGuard usernameGuard) {
         this(postRepository, likeRepository, saveRepository, commentRepository, recipeRepository, userRepository,
-                videoPaths, avatarPaths, visibility, storageGuard, events, Clock.systemUTC());
+                videoPaths, avatarPaths, visibility, storageGuard, events, usernameGuard, Clock.systemUTC());
     }
 
     PostService(PostRepository postRepository,
@@ -93,6 +96,7 @@ public class PostService {
                 PostVisibility visibility,
                 StorageGuard storageGuard,
                 ApplicationEventPublisher events,
+                UsernameGuard usernameGuard,
                 Clock clock) {
         this.postRepository = postRepository;
         this.likeRepository = likeRepository;
@@ -105,10 +109,12 @@ public class PostService {
         this.visibility = visibility;
         this.storageGuard = storageGuard;
         this.events = events;
+        this.usernameGuard = usernameGuard;
         this.clock = clock;
     }
 
     public PostDto create(UUID userId, PostCreateDto dto) {
+        usernameGuard.require(userId);
         String caption = cleanCaption(dto.caption());
         RecipeVideoCreateDto video = videoPaths.validate(userId, dto.video());
         Recipe recipe = liveRecipeOrNull(dto.recipeId());
@@ -132,6 +138,7 @@ public class PostService {
     }
 
     public PostDto update(UUID userId, UUID postId, PostUpdateDto dto) {
+        usernameGuard.require(userId);
         Post post = lockedPost(postId);
         requireAuthor(post, userId);
         post.setCaption(cleanCaption(dto.caption()));
