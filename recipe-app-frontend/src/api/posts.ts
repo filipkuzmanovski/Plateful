@@ -9,7 +9,8 @@ export interface Post {
   posterUrl: string;
   durationSeconds: number;
   authorId: string;
-  authorName: string;
+  authorUsername: string | null;
+  authorAvatarUrl: string | null;
   postedAt: string;
   likeCount: number;
   commentCount: number;

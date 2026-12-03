@@ -23,8 +23,7 @@ function PublicProfileContent({ id }: { id: string }) {
   return (
     <div>
       <ProfileHeader
-        firstName={user.data.firstName}
-        lastName={user.data.lastName}
+        user={user.data}
         recipeTotal={recipes.data?.page.totalElements}
       />
       <SectionHeading>Recipes</SectionHeading>

@@ -72,7 +72,7 @@ afterEach(async () => {
 const post = (n: number, overrides: Partial<Post> = {}) =>
   postFixture({
     id: `p-${n}`, caption: `Caption ${n}`, videoUrl: `http://media.test/v${n}.mp4`, posterUrl: `http://media.test/v${n}.jpg`,
-    authorName: `Author ${n}`, mine: false, ...overrides,
+    authorUsername: `author${n}`, authorAvatarUrl: null, mine: false, ...overrides,
   });
 
 function stubFeed(items: Post[], nextCursor: string | null = null) {
@@ -480,7 +480,7 @@ test('startPost_goesFirst_andIsNotRepeated', async () => {
   await screen.findByText('Caption 2');
   expect(requests[0].searchParams.get('session')).toBeNull();
   const order = [...container.querySelectorAll('article')].map((a) => a.getAttribute('aria-label'));
-  expect(order).toEqual(['Video by Author 2', 'Video by Author 1', 'Video by Author 3']);
+  expect(order).toEqual(['Video by @author2', 'Video by @author1', 'Video by @author3']);
 });
 
 test('ownHiddenPost_showsHiddenNotice', async () => {
@@ -499,10 +499,10 @@ test('arrowKeys_scrollToNextAndPreviousPost', async () => {
   renderApp('/feed');
   await waitForFeed();
   fireEvent.keyDown(window, { key: 'ArrowDown' });
-  expect(scrolled).toEqual(['Video by Author 2']);
+  expect(scrolled).toEqual(['Video by @author2']);
   showPost(1);
   fireEvent.keyDown(window, { key: 'ArrowUp' });
-  expect(scrolled).toEqual(['Video by Author 2', 'Video by Author 1']);
+  expect(scrolled).toEqual(['Video by @author2', 'Video by @author1']);
 });
 
 test('feedHasNoEmoji', async () => {
@@ -510,4 +510,19 @@ test('feedHasNoEmoji', async () => {
   const { container } = renderApp('/feed');
   await waitForFeed();
   expectNoEmoji(container);
+});
+
+test('feedItem_showsUsernameLinkedToProfile_neverARealName', async () => {
+  stubFeed([post(1, { authorId: 'u-7', authorUsername: 'ana', ...({ authorName: 'Realfirst Reallast' } as object) })]);
+  renderApp('/feed');
+  await screen.findByText('Caption 1');
+  expect(screen.getByRole('link', { name: '@ana' })).toHaveAttribute('href', '/users/u-7');
+  expect(document.body.textContent).not.toMatch(/Realfirst|Reallast/);
+});
+
+test('feedItem_withoutUsername_showsPlaceholder', async () => {
+  stubFeed([post(1, { authorUsername: null })]);
+  renderApp('/feed');
+  await screen.findByText('Caption 1');
+  expect(screen.getByRole('link', { name: 'Plateful cook' })).toBeInTheDocument();
 });

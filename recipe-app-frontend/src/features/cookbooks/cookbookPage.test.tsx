@@ -56,7 +56,7 @@ function renderBook(search = '', queryClient = newClient()) {
 
 const lemon = recipeFixture({
   id: 'r-1', title: 'Lemon Tart', image: 'https://cdn.example.com/lemon.jpg', cuisines: ['italian'], readyInMinutes: 60,
-  user: { id: 'u-9', firstName: 'Mira', lastName: 'Stone' }, source: 'user', sourceName: null,
+  user: { id: 'u-9', username: 'mira_stone', avatarUrl: null }, source: 'user', sourceName: null,
   ingredients: [{ ingredientName: 'lemon', originalText: '2 lemons, juiced' }],
   instructionsSteps: [{ number: 1, step: 'Bake the tart.', ingredients: [], equipment: [] }],
 });
@@ -161,7 +161,7 @@ describe('a chapter', () => {
     const leaf = within(activeLeaf());
     expect(leaf.getByText('Chapter 1')).toBeInTheDocument();
     expect(leaf.getByRole('heading', { level: 2, name: 'Lemon Tart' })).toBeInTheDocument();
-    expect(leaf.getByRole('link', { name: 'by Mira Stone' })).toHaveAttribute('href', '/users/u-9');
+    expect(leaf.getByRole('link', { name: 'by @mira_stone' })).toHaveAttribute('href', '/users/u-9');
     expect(leaf.getByText(/2 lemons, juiced/)).toBeInTheDocument();
     expect(leaf.getByText('Bake the tart.')).toBeInTheDocument();
     expect(leaf.getByRole('link', { name: /open the recipe page/i })).toHaveAttribute('href', '/recipes/r-1');
@@ -429,7 +429,7 @@ describe('printing', () => {
     fakeServer(bookOf([asItem(lemon)]));
     renderBook('?page=3');
     await cover();
-    const credit = within(activeLeaf()).getByRole('link', { name: 'by Mira Stone' }).parentElement!;
+    const credit = within(activeLeaf()).getByRole('link', { name: 'by @mira_stone' }).parentElement!;
     expect(credit).toHaveClass('print:[&_a]:no-underline', 'print:[&_svg]:hidden');
   });
 

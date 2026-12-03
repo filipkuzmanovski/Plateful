@@ -25,14 +25,14 @@ test('public profile shows the user name and their recipes', async () => {
   server.use(
     http.get(`${BASE}/api/users/me`, () => HttpResponse.json(profileFixture)),
     http.get(`${BASE}/api/users/u-2`, () =>
-      HttpResponse.json({ id: 'u-2', firstName: 'Bob', lastName: 'Smith' }),
+      HttpResponse.json({ id: 'u-2', username: 'bob_smith', avatarUrl: null }),
     ),
     http.get(`${BASE}/api/users/u-2/recipes`, () =>
       HttpResponse.json(pageOf([recipeFixture({ title: 'Bob Burgers' })])),
     ),
   );
   renderApp('/users/u-2');
-  expect(await screen.findByRole('heading', { name: /bob smith/i })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: '@bob_smith' })).toBeInTheDocument();
   expect(await screen.findByText('Bob Burgers')).toBeInTheDocument();
   expectNoEmoji();
 });
@@ -53,13 +53,13 @@ test('my profile edits names via PUT', async () => {
   await userEvent.type(first, 'Janet');
   await userEvent.click(screen.getByRole('button', { name: /save names/i }));
   await vi.waitFor(() => expect(putBody).toEqual({ firstName: 'Janet', lastName: 'Doe', username: 'jane_doe' }));
-  expect(await screen.findByRole('button', { name: /janet/i })).toBeInTheDocument(); // header updates
+  expect(await screen.findByRole('button', { name: /@jane_doe/ })).toBeInTheDocument(); // header updates
 });
 
 test('publicProfile_showsPosts', async () => {
   server.use(
     http.get(`${BASE}/api/users/me`, () => HttpResponse.json(profileFixture)),
-    http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json({ id: 'u-2', firstName: 'Bob', lastName: 'Smith' })),
+    http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json({ id: 'u-2', username: 'bob_smith', avatarUrl: null })),
     http.get(`${BASE}/api/users/u-2/recipes`, () => HttpResponse.json(pageOf([]))),
     http.get(`${BASE}/api/users/u-2/posts`, () =>
       HttpResponse.json(pageOf([postFixture({ id: 'p-5', caption: 'Bob Bakes', authorId: 'u-2', durationSeconds: 42 })])),

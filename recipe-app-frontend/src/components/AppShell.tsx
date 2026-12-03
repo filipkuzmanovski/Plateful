@@ -1,3 +1,5 @@
+import { Avatar, PLACEHOLDER_NAME } from '@/features/profile/Avatar';
+import { userLabel } from '@/features/profile/UserBadge';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
@@ -139,13 +141,8 @@ export default function AppShell() {
                     aria-expanded={menuOpen}
                     className="inline-flex min-h-10 items-center gap-2 rounded-full border border-rule bg-surface py-1 pr-1.5 pl-1 font-semibold text-ink transition-colors hover:border-ink-soft sm:pr-2.5"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="flex size-7 items-center justify-center rounded-full bg-ink font-serif text-[13px] text-on-ink"
-                    >
-                      {profile.firstName.charAt(0).toUpperCase()}
-                    </span>
-                    <span className="sr-only sm:not-sr-only">{profile.firstName}</span>
+                    <Avatar url={profile.avatarUrl} name={profile.username ?? PLACEHOLDER_NAME} size="sm" tone="ink" />
+                    <span className="sr-only sm:not-sr-only">{userLabel(profile)}</span>
                     <ChevronDown
                       aria-hidden="true"
                       className={`size-4 text-ink-soft transition-transform ${menuOpen ? 'rotate-180' : ''}`}

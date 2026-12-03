@@ -63,7 +63,7 @@ test('sign-out then sign-in as another user re-resolves the profile', async () =
     http.get(`${BASE}/api/users/me`, () => {
       meCalls += 1;
       return HttpResponse.json(
-        meCalls === 1 ? profileFixture : { id: 'u-2', firstName: 'Bob', lastName: 'Smith', hasPreferences: true },
+        meCalls === 1 ? profileFixture : { id: 'u-2', firstName: 'Bob', lastName: 'Smith', username: 'bob_smith', avatarUrl: null, hasPreferences: true },
       );
     }),
   );
@@ -77,7 +77,7 @@ test('sign-out then sign-in as another user re-resolves the profile', async () =
   expect(await screen.findByRole('link', { name: /sign in/i })).toBeInTheDocument();
 
   await act(async () => { mocks.fire?.('SIGNED_IN', sessionFor('u-2')); });
-  expect(await screen.findByRole('button', { name: /bob/i })).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /@bob_smith/ })).toBeInTheDocument();
   expect(meCalls).toBe(2);
 });
 

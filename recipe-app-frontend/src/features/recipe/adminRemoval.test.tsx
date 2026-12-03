@@ -34,7 +34,7 @@ vi.mock('@/auth/supabaseClient', () => ({
 }));
 
 const admin: MyProfile = { ...profileFixture, isAdmin: true };
-const author = { id: 'u-2', firstName: 'Bob', lastName: 'Smith' };
+const author = { id: 'u-2', username: 'bob_smith', avatarUrl: null };
 
 function stubPage({
   me = profileFixture,

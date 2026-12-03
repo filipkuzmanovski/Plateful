@@ -51,14 +51,13 @@ export default function MyProfilePage() {
   return (
     <div>
       <ProfileHeader
-        firstName={profile.firstName}
-        lastName={profile.lastName}
+        user={profile}
         recipeTotal={recipes.data?.page.totalElements}
       />
 
       <section className="mt-10 max-w-3xl rounded-card border border-rule bg-surface p-5 sm:p-7">
         <h2 className="font-serif text-[22px] font-medium tracking-[-0.015em] text-ink">Profile</h2>
-        <p className="mt-1 text-[15px] text-ink-soft">Your name appears next to your recipes and comments.</p>
+        <p className="mt-1 text-[15px] text-ink-soft">Only your username is shown next to your recipes and comments.</p>
         <form onSubmit={onSubmit} className="mt-5 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <Field label="First name">
             <TextInput value={firstName} onChange={(e) => setFirstName(e.target.value)} required maxLength={255} />

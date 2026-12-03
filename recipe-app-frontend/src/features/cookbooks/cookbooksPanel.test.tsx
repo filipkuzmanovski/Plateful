@@ -148,7 +148,7 @@ describe('the shelf', () => {
     const second = await screen.findByRole('link', { name: /Volume 2/ });
     expect(second).toHaveAttribute('href', '/cookbooks/b-2');
     expect(within(second).getByText('Weeknight dinners')).toBeInTheDocument();
-    expect(within(second).getByText('Jane Doe')).toBeInTheDocument();
+    expect(within(second).getByText('@jane_doe')).toBeInTheDocument();
     expect(within(screen.getByRole('link', { name: /Volume 1/ })).getByText('Recipes I loved')).toBeInTheDocument();
     expectNoEmoji();
   });

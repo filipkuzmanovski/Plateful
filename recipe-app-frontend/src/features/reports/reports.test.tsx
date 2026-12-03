@@ -1,3 +1,4 @@
+import type { UserDisplay } from '@/lib/types';
 import { http, HttpResponse } from 'msw';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -20,7 +21,7 @@ vi.mock('@/auth/supabaseClient', () => ({
   },
 }));
 
-const otherUser = { id: 'u-2', firstName: 'Bob', lastName: 'Smith' };
+const otherUser: UserDisplay = { id: 'u-2', username: 'bob_smith', avatarUrl: null };
 
 function stubPage({
   comments = [commentFixture({ id: 'c-9', user: otherUser })],
@@ -136,7 +137,7 @@ test('reporting a comment posts its id', async () => {
   stubPage();
   const sent = stubReport(204);
   renderApp('/recipes/r-1');
-  await userEvent.click(await screen.findByRole('button', { name: /report comment by bob smith/i }));
+  await userEvent.click(await screen.findByRole('button', { name: /report comment by @bob_smith/i }));
   await send(await screen.findByRole('dialog'), 'Offensive or hateful');
   await screen.findByText('Thanks. An admin will take a look.');
   expect(sent).toEqual([{ commentId: 'c-9', reason: 'offensive', note: null }]);
@@ -153,7 +154,7 @@ test('Reported shows on load when /mine lists the items', async () => {
   stubPage({ mine: { recipeIds: ['r-1'], commentIds: ['c-9'] } });
   renderApp('/recipes/r-1');
   expect(await screen.findByRole('button', { name: /^reported$/i })).toBeDisabled();
-  expect(await screen.findByRole('button', { name: /^reported comment by bob smith$/i })).toBeDisabled();
+  expect(await screen.findByRole('button', { name: /^reported comment by @bob_smith$/i })).toBeDisabled();
 });
 
 test('a hidden own comment carries the note and no Report', async () => {

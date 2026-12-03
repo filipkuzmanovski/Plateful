@@ -35,7 +35,7 @@ export default function CompleteProfilePage() {
   return (
     <AuthCard
       title="Complete your profile"
-      subtitle="Tell us what to call you — shown next to your recipes and comments."
+      subtitle="Tell us your name. Only your username is shown to others."
     >
       <form onSubmit={onSubmit} className="space-y-4">
         <Field label="First name">

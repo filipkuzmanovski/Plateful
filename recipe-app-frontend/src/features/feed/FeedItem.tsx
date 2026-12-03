@@ -1,3 +1,4 @@
+import { userLabel } from '@/features/profile/UserBadge';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Play, Volume2, VolumeX } from 'lucide-react';
@@ -75,10 +76,12 @@ export function FeedItem({
     else video.pause();
   };
 
+  const authorLabel = userLabel({ username: post.authorUsername });
+
   return (
     <article
       {...{ [FEED_INDEX_ATTR]: index }}
-      aria-label={`Video by ${post.authorName}`}
+      aria-label={`Video by ${authorLabel}`}
       className="flex h-full snap-start snap-always justify-center"
     >
       <div className="relative h-full w-full overflow-hidden md:aspect-[9/16] md:w-auto">
@@ -138,7 +141,7 @@ export function FeedItem({
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] bg-linear-to-t from-stage/85 to-transparent pt-16 pr-20 pb-5 pl-4 text-on-stage">
           <div className="pointer-events-auto">
             <Link to={`/users/${post.authorId}`} className="text-[15px] font-semibold underline-offset-2 hover:underline">
-              {post.authorName}
+              {authorLabel}
             </Link>
             {post.caption && (
               <button

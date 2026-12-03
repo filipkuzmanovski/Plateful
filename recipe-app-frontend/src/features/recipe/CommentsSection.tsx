@@ -16,6 +16,8 @@ import { ReportButton } from '@/features/reports/ReportButton';
 import type { MyReports } from '@/api/reports';
 import { patchPost } from '@/features/feed/useFeed';
 import type { CommentDisplay, ContentTarget } from '@/lib/types';
+import { Avatar, PLACEHOLDER_NAME } from '@/features/profile/Avatar';
+import { userLabel } from '@/features/profile/UserBadge';
 
 const showError = (e: unknown) =>
   toast.error(e instanceof ApiError ? e.detail : 'Something went wrong');
@@ -27,18 +29,6 @@ const fieldClass =
 const actionClass =
   'inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[13px] font-medium text-ink-soft transition-colors';
 
-function Avatar({ name, tone = 'tint' }: { name: string; tone?: 'tint' | 'ink' }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`flex size-9 shrink-0 items-center justify-center rounded-full font-serif text-[13px] font-semibold ${
-        tone === 'ink' ? 'bg-ink text-on-ink' : 'bg-tint text-ink'
-      }`}
-    >
-      {name.charAt(0).toUpperCase()}
-    </span>
-  );
-}
 
 function formatDate(iso: string | null) {
   if (!iso) return null;
@@ -227,7 +217,7 @@ export function CommentsSection({
           className="mb-8 flex items-center gap-3 rounded-card border border-rule bg-surface p-3"
           onSubmit={(e) => { e.preventDefault(); if (draft.trim()) post.mutate(); }}
         >
-          {profile && <Avatar name={profile.firstName} tone="ink" />}
+          {profile && <Avatar url={profile.avatarUrl} name={profile.username ?? PLACEHOLDER_NAME} size="md" tone="ink" />}
           <input
             aria-label="Add a comment"
             placeholder="Add a comment…"
@@ -257,12 +247,12 @@ export function CommentsSection({
           const date = formatDate(comment.createdAt);
           return (
             <li key={comment.id} className="flex gap-3 py-5">
-              <Avatar name={comment.user.firstName} />
+              <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" />
               <div className="min-w-0 flex-1">
                 <div>
                   <p className="flex flex-wrap items-baseline gap-x-2 text-[15px]">
                     <span className="font-semibold text-ink">
-                      {comment.user.firstName} {comment.user.lastName}
+                      {userLabel(comment.user)}
                     </span>
                     {date && comment.createdAt && (
                       <time dateTime={comment.createdAt} className="text-[13px] text-ink-soft">{date}</time>
@@ -305,7 +295,7 @@ export function CommentsSection({
                   )}
                   {isAuthor && !comment.hidden && editingId !== comment.id && (
                     <button
-                      aria-label={`Edit comment by ${comment.user.firstName} ${comment.user.lastName}`}
+                      aria-label={`Edit comment by ${userLabel(comment.user)}`}
                       className={`${actionClass} hover:bg-tint hover:text-ink`}
                       onClick={() => { setEditingId(comment.id); setEditDraft(comment.body); }}
                     >
@@ -315,7 +305,7 @@ export function CommentsSection({
                   )}
                   {canDelete && (
                     <button
-                      aria-label={`Delete comment by ${comment.user.firstName} ${comment.user.lastName}`}
+                      aria-label={`Delete comment by ${userLabel(comment.user)}`}
                       className={`${actionClass} hover:bg-danger/10 hover:text-danger`}
                       onClick={() => setDeletingId(comment.id)}
                     >
@@ -327,14 +317,14 @@ export function CommentsSection({
                     <ReportButton
                       variant="inline"
                       title="Report this comment"
-                      label={`comment by ${comment.user.firstName} ${comment.user.lastName}`}
+                      label={`comment by ${userLabel(comment.user)}`}
                       target={{ commentId: comment.id }}
                       reported={reported?.commentIds.includes(comment.id) ?? false}
                     />
                   )}
                   {canRemove && (
                     <button
-                      aria-label={`Remove comment by ${comment.user.firstName} ${comment.user.lastName}`}
+                      aria-label={`Remove comment by ${userLabel(comment.user)}`}
                       className={`${actionClass} hover:bg-danger/10 hover:text-danger`}
                       onClick={() => { setReasonError(null); setRemovingId(comment.id); }}
                     >
