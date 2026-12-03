@@ -123,7 +123,7 @@ test('an mfa_required answer from /me lands on needs-mfa, not anonymous', async 
 test('an aal1 to aal2 upgrade of a ready user keeps the page mounted while it refetches', async () => {
   mocks.getAal = async () => ({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }); // no factor yet
   renderApp('/me');
-  const heading = await screen.findByRole('heading', { name: /^profile$/i });
+  const heading = await screen.findByRole('button', { name: 'Edit profile' });
   expect(meCalls).toBe(1);
 
   let release!: () => void;
@@ -139,12 +139,12 @@ test('an aal1 to aal2 upgrade of a ready user keeps the page mounted while it re
   await act(async () => { mocks.fire?.('MFA_CHALLENGE_VERIFIED', sessionFor('u-1', 'aal2')); });
   await vi.waitFor(() => expect(meCalls).toBe(2)); // refetch is in flight
   expect(heading).toBeInTheDocument(); // same node, never unmounted (a spinner swap would detach it)
-  expect(screen.getByRole('heading', { name: /^profile$/i })).toBe(heading);
+  expect(screen.getByRole('button', { name: 'Edit profile' })).toBe(heading);
 
   await act(async () => { release(); });
   await vi.waitFor(() => expect(meCalls).toBe(2));
   expect(heading).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: /^profile$/i })).toBe(heading);
+  expect(screen.getByRole('button', { name: 'Edit profile' })).toBe(heading);
 });
 
 // A request that was in flight earlier can answer mfa_required late; it must not strand the app.
@@ -163,7 +163,7 @@ function lateMfaRequired() {
 test('a late mfa_required after sign-out leaves the app anonymous', async () => {
   mocks.getAal = async () => ({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null });
   renderApp('/me');
-  await screen.findByRole('heading', { name: /^profile$/i });
+  await screen.findByRole('button', { name: 'Edit profile' });
 
   mocks.session = null;
   await act(async () => { mocks.fire?.('SIGNED_OUT', null); });
@@ -178,10 +178,10 @@ test('a late mfa_required after sign-out leaves the app anonymous', async () => 
 test('a late mfa_required for a ready aal2 user leaves the app ready', async () => {
   mocks.session = sessionFor('u-1', 'aal2');
   renderApp('/me');
-  await screen.findByRole('heading', { name: /^profile$/i });
+  await screen.findByRole('button', { name: 'Edit profile' });
 
   await lateMfaRequired();
-  expect(screen.getByRole('heading', { name: /^profile$/i })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Edit profile' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: /two-factor verification/i })).not.toBeInTheDocument();
   expect(screen.queryByRole('link', { name: /finish signing in/i })).not.toBeInTheDocument();
 });

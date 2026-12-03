@@ -156,7 +156,7 @@ test('my profile links the counts and shows my name privately', async () => {
   expect(await screen.findByRole('link', { name: '3 followers' })).toHaveAttribute('href', '/me/followers');
   expect(screen.getByRole('link', { name: '5 following' })).toHaveAttribute('href', '/me/following');
   expect(screen.getByText('Jane Doe')).toBeInTheDocument();
-  expect(screen.getByText('Only you can see your name.')).toBeInTheDocument();
+  expect(screen.getByText('Only you and Plateful admins can see your name.')).toBeInTheDocument();
   expectNoEmoji();
 });
 

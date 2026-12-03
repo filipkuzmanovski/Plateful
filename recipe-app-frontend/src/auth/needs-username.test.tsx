@@ -51,7 +51,7 @@ test('it wins over needs-preferences, and saving returns to the original page', 
   const save = screen.getByRole('button', { name: 'Save' });
   await waitFor(() => expect(save).toBeEnabled());
   await userEvent.click(save);
-  expect(await screen.findByRole('button', { name: 'Save names' })).toBeInTheDocument(); // back on /me
+  expect(await screen.findByRole('button', { name: 'Edit profile' })).toBeInTheDocument(); // back on /me
   expect(body).toEqual({ firstName: 'Jane', lastName: 'Doe', username: 'jane_doe' });
 });
 

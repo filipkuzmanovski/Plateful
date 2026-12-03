@@ -138,8 +138,8 @@ describe('profile tabs', () => {
     expect(await screen.findByRole('tab', { name: 'My recipes' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByText('My Own Pie')).toBeInTheDocument();
     expect(screen.getByRole('tabpanel')).toHaveAccessibleName('My recipes');
-    // The profile form and two-factor settings stay above the tabs.
-    expect(screen.getByLabelText(/first name/i)).toBeInTheDocument();
+    // The Edit profile button and two-factor settings stay above the tabs.
+    expect(screen.getByRole('button', { name: 'Edit profile' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Two-factor authentication' })).toBeInTheDocument();
     // Saved recipes are only fetched once the Saved tab is opened.
     expect(state.listCalls).toBe(0);

@@ -1,13 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { toast } from 'sonner';
-import { updateMe, getUser, getUserRecipes } from '@/api/users';
+import { useQuery } from '@tanstack/react-query';
+import { getUser, getUserRecipes } from '@/api/users';
 import { useAuth } from '@/auth/AuthProvider';
-import { ApiError } from '@/api/client';
 import { RecipeCard } from '@/components/RecipeCard';
 import { Pagination } from '@/components/Pagination';
-import { Button, Field, SectionHeading, Spinner, TextInput } from '@/components/ui';
+import { Button, SectionHeading, Spinner } from '@/components/ui';
 import { SavedRecipesPanel } from '@/features/saved/SavedRecipesPanel';
 import { SavedAiRecipes } from '@/features/ai/SavedAiRecipes';
 import { PreferencesPanel } from '@/features/preferences/PreferencesPanel';
@@ -15,15 +13,14 @@ import { CookbooksPanel } from '@/features/cookbooks/CookbooksPanel';
 import { UserPosts } from '@/features/posts/UserPosts';
 import { ProfileHeader } from './ProfileHeader';
 import { ProfileTabs } from './ProfileTabs';
+import { ProfileSettings, NAME_PRIVACY } from './ProfileSettings';
 import { TwoFactorSettings } from './TwoFactorSettings';
 
 export default function MyProfilePage() {
-  const { profile, setProfile } = useAuth();
-  const [firstName, setFirstName] = useState(profile?.firstName ?? '');
-  const [lastName, setLastName] = useState(profile?.lastName ?? '');
-  const [busy, setBusy] = useState(false);
+  const { profile } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const settingsHeading = useRef<HTMLHeadingElement>(null);
   const [page, setPage] = useState(0);
-  const queryClient = useQueryClient();
 
   const counts = useQuery({
     queryKey: ['user', profile?.id],
@@ -36,19 +33,10 @@ export default function MyProfilePage() {
     enabled: !!profile,
   });
 
-  async function onSubmit(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      const updated = await updateMe({ firstName, lastName, username: profile!.username ?? '' });
-      setProfile(updated);
-      void queryClient.invalidateQueries(); // names appear in author lines, comments, public profile
-      toast.success('Profile updated');
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.detail : 'Something went wrong');
-    } finally {
-      setBusy(false);
-    }
+  function toggleEditing() {
+    setEditing((open) => !open);
+    // The section mounts on this render; focus its heading once it exists.
+    setTimeout(() => settingsHeading.current?.focus(), 0);
   }
 
   if (!profile) return <Spinner />;
@@ -60,26 +48,19 @@ export default function MyProfilePage() {
         recipeTotal={recipes.data?.page.totalElements}
         counts={counts.data}
         countLinks
+        actions={
+          <Button type="button" variant="outline" aria-expanded={editing} aria-controls="settings" onClick={toggleEditing}>
+            Edit profile
+          </Button>
+        }
       >
         <p className="mt-1 text-[15px] text-ink">
           {profile.firstName} {profile.lastName}
         </p>
-        <p className="text-[13px] text-ink-soft">Only you can see your name.</p>
+        <p className="text-[13px] text-ink-soft">{NAME_PRIVACY}</p>
       </ProfileHeader>
 
-      <section className="mt-10 max-w-3xl rounded-card border border-rule bg-surface p-5 sm:p-7">
-        <h2 className="font-serif text-[22px] font-medium tracking-[-0.015em] text-ink">Profile</h2>
-        <p className="mt-1 text-[15px] text-ink-soft">Only your username is shown next to your recipes and comments.</p>
-        <form onSubmit={onSubmit} className="mt-5 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
-          <Field label="First name">
-            <TextInput value={firstName} onChange={(e) => setFirstName(e.target.value)} required maxLength={255} />
-          </Field>
-          <Field label="Last name">
-            <TextInput value={lastName} onChange={(e) => setLastName(e.target.value)} required maxLength={255} />
-          </Field>
-          <Button type="submit" disabled={busy}>Save names</Button>
-        </form>
-      </section>
+      {editing && <ProfileSettings ref={settingsHeading} />}
 
       <SectionHeading>Two-factor authentication</SectionHeading>
       <section className="max-w-3xl rounded-card border border-rule bg-surface p-5 sm:p-7">

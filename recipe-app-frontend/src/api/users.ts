@@ -13,6 +13,9 @@ export const createMe = (names: Names) =>
   api<MyProfile>('/api/users/me', { method: 'POST', body: JSON.stringify(names) });
 export const updateMe = (names: Names) =>
   api<MyProfile>('/api/users/me', { method: 'PUT', body: JSON.stringify(names) });
+export const setAvatar = (path: string) =>
+  api<MyProfile>('/api/users/me/avatar', { method: 'PUT', body: JSON.stringify({ path }) });
+export const removeAvatar = () => api<MyProfile>('/api/users/me/avatar', { method: 'DELETE' });
 export const getUser = (id: string) => api<Profile>(`/api/users/${id}`);
 export const getUserRecipes = (id: string, page: number) =>
   api<Page<RecipeDisplay>>(
