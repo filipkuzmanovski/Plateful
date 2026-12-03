@@ -226,10 +226,12 @@ class PostRepositoryDbTest {
         return OffsetDateTime.now(ZoneOffset.UTC).plusDays(days);
     }
 
-    // Group 0 first page, keeping only fixture ids; real posts are older, so fixtures lead the page.
+    // Group 0 rows of the first page, keeping only fixture ids; real posts are older, so fixtures lead the page.
+    // The group filter matters when the live table holds few posts: then watched (group 1) rows fit on the page too.
     private List<UUID> firstPage(UUID viewer, OffsetDateTime session, List<UUID> mine) {
         return posts.feedPage(viewer, session, false, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
-                new UUID(0, 0), 11).stream().map(FeedRow::getId).filter(mine::contains).toList();
+                new UUID(0, 0), 11).stream().filter(row -> row.getGrp() == 0)
+                .map(FeedRow::getId).filter(mine::contains).toList();
     }
 
     // Everything after the last possible unwatched row, so only watched (group 1) rows come back.
