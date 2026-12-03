@@ -2,7 +2,7 @@ import type { Post } from '@/api/posts';
 import type { CommentDisplay, MyProfile, Page, RecipeDisplay } from '@/lib/types';
 
 export const profileFixture: MyProfile = {
-  id: 'u-1', firstName: 'Jane', lastName: 'Doe', isAdmin: false, rejectedCount: 0, hasPreferences: true,
+  id: 'u-1', firstName: 'Jane', lastName: 'Doe', username: 'jane_doe', avatarUrl: null, isAdmin: false, rejectedCount: 0, hasPreferences: true,
 };
 
 export function recipeFixture(overrides: Partial<RecipeDisplay> = {}): RecipeDisplay {

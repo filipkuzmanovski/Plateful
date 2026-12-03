@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/server';
 import { renderApp } from '@/test/utils';
@@ -42,11 +42,14 @@ test('logged-in user without a profile is redirected to complete-profile, and co
 
   await userEvent.type(screen.getByLabelText(/first name/i), 'Jane');
   await userEvent.type(screen.getByLabelText(/last name/i), 'Doe');
-  await userEvent.click(screen.getByRole('button', { name: /save/i }));
+  await userEvent.type(screen.getByLabelText('Username'), 'jane_doe');
+  const save = screen.getByRole('button', { name: /save/i });
+  await waitFor(() => expect(save).toBeEnabled());
+  await userEvent.click(save);
 
   // a fresh account has no preferences yet, so it lands on their setup
   expect(await screen.findByRole('heading', { name: 'Your food preferences' })).toBeInTheDocument();
-  expect(posted).toEqual({ firstName: 'Jane', lastName: 'Doe' });
+  expect(posted).toEqual({ firstName: 'Jane', lastName: 'Doe', username: 'jane_doe' });
 });
 
 test('logged-in user with a profile sees their name in the header', async () => {

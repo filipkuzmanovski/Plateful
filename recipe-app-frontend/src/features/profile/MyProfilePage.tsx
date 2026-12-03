@@ -35,7 +35,7 @@ export default function MyProfilePage() {
     e.preventDefault();
     setBusy(true);
     try {
-      const updated = await updateMe({ firstName, lastName });
+      const updated = await updateMe({ firstName, lastName, username: profile!.username ?? '' });
       setProfile(updated);
       void queryClient.invalidateQueries(); // names appear in author lines, comments, public profile
       toast.success('Profile updated');

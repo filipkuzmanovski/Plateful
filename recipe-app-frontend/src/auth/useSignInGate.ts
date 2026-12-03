@@ -14,6 +14,7 @@ export function useSignInGate() {
     const from = location.pathname + location.search;
     if (status === 'needs-mfa') navigate('/verify-2fa', { state: { from } });
     else if (status === 'needs-profile') navigate('/complete-profile');
+    else if (status === 'needs-username') navigate('/choose-username', { state: { from } });
     else if (status === 'needs-preferences') navigate('/preferences/setup');
     else navigate('/login', { state: { from } });
   }, [status, navigate, location.pathname, location.search]);

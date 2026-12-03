@@ -3,11 +3,11 @@ import type { Session } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import { supabase } from './supabaseClient';
 import { getMe } from '@/api/users';
-import { ApiError, setMfaRequiredHandler } from '@/api/client';
+import { ApiError, setMfaRequiredHandler, setUsernameRequiredHandler } from '@/api/client';
 import { aalOf } from './aal';
 import type { MyProfile } from '@/lib/types';
 
-type Status = 'loading' | 'anonymous' | 'needs-profile' | 'needs-mfa' | 'needs-preferences' | 'ready';
+type Status = 'loading' | 'anonymous' | 'needs-profile' | 'needs-username' | 'needs-mfa' | 'needs-preferences' | 'ready';
 
 interface AuthState {
   session: Session | null;
@@ -20,7 +20,8 @@ interface AuthState {
 }
 
 /** A signed-in user without saved food preferences must set them up before using the app. */
-const statusFor = (me: MyProfile): Status => (me.hasPreferences ? 'ready' : 'needs-preferences');
+const statusFor = (me: MyProfile): Status =>
+  me.username === null ? 'needs-username' : me.hasPreferences ? 'ready' : 'needs-preferences';
 
 const AuthContext = createContext<AuthState | null>(null);
 
@@ -110,6 +111,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
+    // The API refuses publishing while the username is null (e.g. an admin reset it since this tab loaded):
+    // re-read /me so the status becomes needs-username and the redirect happens.
+    setUsernameRequiredHandler(() => {
+      const userId = liveUserId.current;
+      if (cancelled || !userId) return;
+      getMe().then((me) => {
+        if (!cancelled && liveUserId.current === userId) { setProfileState(me); setStatus(statusFor(me)); }
+      }).catch(() => { /* keep the current state; the next load corrects it */ });
+    });
+
     supabase.auth.getSession()
       .then(({ data }) => {
         if (cancelled) return;
@@ -134,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
       setMfaRequiredHandler(null);
+      setUsernameRequiredHandler(null);
       subscription.unsubscribe();
     };
   }, [queryClient]);

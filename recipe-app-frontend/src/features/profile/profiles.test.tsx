@@ -52,7 +52,7 @@ test('my profile edits names via PUT', async () => {
   await userEvent.clear(first);
   await userEvent.type(first, 'Janet');
   await userEvent.click(screen.getByRole('button', { name: /save names/i }));
-  await vi.waitFor(() => expect(putBody).toEqual({ firstName: 'Janet', lastName: 'Doe' }));
+  await vi.waitFor(() => expect(putBody).toEqual({ firstName: 'Janet', lastName: 'Doe', username: 'jane_doe' }));
   expect(await screen.findByRole('button', { name: /janet/i })).toBeInTheDocument(); // header updates
 });
 

@@ -188,7 +188,7 @@ export default function AppShell() {
                     </div>
                   )}
                 </div>
-              ) : status === 'needs-profile' || status === 'needs-preferences' ? (
+              ) : status === 'needs-profile' || status === 'needs-username' || status === 'needs-preferences' ? (
                 <button
                   onClick={handleSignOut}
                   className={`${pillLink} ml-1 border border-field bg-surface text-ink hover:bg-tint`}
@@ -229,6 +229,8 @@ export default function AppShell() {
           <ErrorBoundary key={location.pathname}>
             {status === 'needs-profile' && location.pathname !== '/complete-profile' ? (
               <Navigate to="/complete-profile" replace />
+            ) : status === 'needs-username' && location.pathname !== '/choose-username' ? (
+              <Navigate to="/choose-username" state={{ from: location.pathname + location.search }} replace />
             ) : (
               <Outlet />
             )}
