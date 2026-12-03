@@ -47,7 +47,8 @@ public class UserService {
      * retried request), we return it instead of failing — creating a profile
      * twice is not an error worth surfacing to the user.
      */
-    @Transactional
+    // Not @Transactional on purpose: a failed insert aborts a Postgres transaction, and the retry
+    // lookup below must run in a fresh one. Each repository call is its own transaction.
     public MyProfileDto getOrCreate(UUID id, String email, UserCreateDto dto) {
         User user = userRepository.findById(id).orElse(null);
         if (user == null) {
@@ -57,7 +58,9 @@ public class UserService {
                 user = userRepository.saveAndFlush(new UserCreateDto(dto.firstName(), dto.lastName(), username)
                         .toEntity(id, email));
             } catch (DataIntegrityViolationException e) {
-                throw new InvalidUsernameException("taken"); // lost the race on the unique index
+                // A concurrent create of this same id may have won: then return its profile, as a retry would.
+                user = userRepository.findById(id)
+                        .orElseThrow(() -> new InvalidUsernameException("taken")); // the username unique index
             }
         }
         return toMyProfile(user);
@@ -79,19 +82,17 @@ public class UserService {
     }
 
     /**
-     * Update own names and, when one is sent, the username. No ownership check needed: the id IS the
-     * authenticated user's id from the JWT. A null username leaves the current one alone, so a person
-     * who has none yet can still edit their names.
+     * Update own names and username (the username is required). No ownership check needed: the id IS the
+     * authenticated user's id from the JWT. A person with no username yet sets one through this
+     * same call.
      */
     @Transactional
     public MyProfileDto updateProfile(UUID id, UserCreateDto dto) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
         String username = UsernameRules.normalize(dto.username());
-        if (username != null) {
-            ensureUsable(username, id);
-            user.setUsername(username);
-        }
+        ensureUsable(username, id); // required on every edit; null or blank is "format"
+        user.setUsername(username);
         user.setFirstName(dto.firstName());
         user.setLastName(dto.lastName());
         try {

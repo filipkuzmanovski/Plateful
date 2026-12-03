@@ -98,14 +98,13 @@ class UserServiceTest {
     }
 
     @Test
-    void updateProfileWithoutUsernameKeepsCurrentOne() {
+    void updateProfileRequiresUsername() {
         User u = user(me, "ana");
         when(userRepository.findById(me)).thenReturn(Optional.of(u));
 
-        MyProfileDto dto = service.updateProfile(me, new UserCreateDto("New", "Name", null));
-
-        assertThat(dto.username()).isEqualTo("ana");
-        assertThat(u.getFirstName()).isEqualTo("New");
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("New", "Name", null)), "format");
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("New", "Name", "  ")), "format");
+        assertThat(u.getFirstName()).isEqualTo("A");
     }
 
     @Test
@@ -132,6 +131,14 @@ class UserServiceTest {
         when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("dup"));
 
         assertInvalid(() -> service.getOrCreate(me, "a@b.c", new UserCreateDto("A", "B", "ana")), "taken");
+    }
+
+    @Test
+    void getOrCreateReturnsProfileWhenConcurrentCreateWon() {
+        when(userRepository.findById(me)).thenReturn(Optional.empty(), Optional.of(user(me, "ana")));
+        when(userRepository.saveAndFlush(any(User.class))).thenThrow(new DataIntegrityViolationException("dup"));
+
+        assertThat(service.getOrCreate(me, "a@b.c", new UserCreateDto("A", "B", "ana")).username()).isEqualTo("ana");
     }
 
     @Test
