@@ -6,6 +6,8 @@ import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.BlockId;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.FollowId;
+import mk.ukim.finki.wp.recipeappbackend.repository.FollowRepository;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
@@ -37,11 +39,14 @@ public class UserService {
     private final AvatarPaths avatarPaths;
     private final Blocks blocks;
     private final BlockRepository blockRepository;
+    private final FollowRepository followRepository;
 
     public UserService(UserRepository userRepository, RecipeRepository recipeRepository,
                        UserPreferencesRepository userPreferencesRepository,
                        RetiredUsernameRepository retiredUsernameRepository,
-                       AvatarPaths avatarPaths, Blocks blocks, BlockRepository blockRepository) {
+                       AvatarPaths avatarPaths, Blocks blocks, BlockRepository blockRepository,
+                       FollowRepository followRepository) {
+        this.followRepository = followRepository;
         this.blocks = blocks;
         this.blockRepository = blockRepository;
         this.avatarPaths = avatarPaths;
@@ -95,7 +100,11 @@ public class UserService {
             }
             throw new ResourceNotFoundException("User", id); // they blocked the viewer
         }
-        return ProfileDto.of(user, avatarPaths);
+        // Read the block row itself, not Blocks.between: that exempts admins, who must still see (and undo) their own block.
+        boolean followedByMe = viewerId != null && followRepository.existsById(new FollowId(viewerId, id));
+        boolean blockedByMe = viewerId != null && blockRepository.existsById(new BlockId(viewerId, id));
+        return ProfileDto.of(user, avatarPaths, followRepository.countByIdFolloweeId(id),
+                followRepository.countByIdFollowerId(id), followedByMe, blockedByMe);
     }
 
     /**

@@ -60,6 +60,21 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    void followExceptionsMapToTheirStatusAndCode() {
+        record Expected(FollowException ex, int status, String code) { }
+        for (Expected e : List.of(
+                new Expected(FollowException.invalidFollow(), 400, "invalid_follow"),
+                new Expected(FollowException.invalidBlock(), 400, "invalid_block"),
+                new Expected(FollowException.limit(), 429, "follow_limit"))) {
+            ProblemDetail problem = handler.handleFollow(e.ex());
+
+            assertThat(problem.getStatus()).isEqualTo(e.status());
+            assertThat(problem.getProperties()).containsEntry("code", e.code());
+            assertThat(problem.getDetail()).isEqualTo(e.ex().getMessage());
+        }
+    }
+
+    @Test
     void unexpectedExceptionMapsTo500WithGenericDetail() {
         ProblemDetail problem = handler.handleUnexpected(new IllegalStateException("secret internals"));
 

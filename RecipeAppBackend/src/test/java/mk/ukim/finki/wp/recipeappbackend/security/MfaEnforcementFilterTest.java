@@ -8,6 +8,7 @@ import mk.ukim.finki.wp.recipeappbackend.controller.SavedRecipeController;
 import mk.ukim.finki.wp.recipeappbackend.controller.UserController;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.service.AdminModerationService;
+import mk.ukim.finki.wp.recipeappbackend.service.AvatarService;
 import mk.ukim.finki.wp.recipeappbackend.service.PreferencesService;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeService;
 import mk.ukim.finki.wp.recipeappbackend.service.SavedRecipeService;
@@ -63,6 +64,8 @@ class MfaEnforcementFilterTest {
     AdminModerationService adminModerationService;
     @MockitoBean
     PreferencesService preferencesService;
+    @MockitoBean
+    AvatarService avatarService; // UserController's constructor needs it
     @MockitoBean
     AdminGuard adminGuard;
     @MockitoBean

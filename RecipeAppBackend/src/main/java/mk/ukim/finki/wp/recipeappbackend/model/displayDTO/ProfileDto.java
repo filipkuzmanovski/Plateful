@@ -7,7 +7,7 @@ import java.util.UUID;
 
 /**
  * Someone's public profile (GET /api/users/{id}): username and avatar only, never a real name. The counts
- * and the two viewer flags are filled in later; until then they are 0 and false.
+ * and the two viewer flags come from follows and blocks; the flags are false for a signed-out visitor.
  */
 public record ProfileDto(
         UUID id,
@@ -19,7 +19,12 @@ public record ProfileDto(
         boolean blockedByMe
 ) {
     public static ProfileDto of(User user, AvatarPaths paths) {
+        return of(user, paths, 0, 0, false, false);
+    }
+
+    public static ProfileDto of(User user, AvatarPaths paths, long followerCount, long followingCount,
+                                boolean followedByMe, boolean blockedByMe) {
         return new ProfileDto(user.getId(), user.getUsername(), paths.publicUrl(user.getAvatarPath()),
-                0, 0, false, false);
+                followerCount, followingCount, followedByMe, blockedByMe);
     }
 }

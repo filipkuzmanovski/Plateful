@@ -9,7 +9,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.BlockId;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.FollowId;
 import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.FollowRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RetiredUsernameRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserPreferencesRepository;
@@ -35,6 +37,7 @@ class UserServiceTest {
     private RetiredUsernameRepository retiredRepository;
     private Blocks blocks;
     private BlockRepository blockRepository;
+    private FollowRepository followRepository;
     private UserService service;
 
     private final UUID me = UUID.randomUUID();
@@ -46,8 +49,10 @@ class UserServiceTest {
         retiredRepository = mock(RetiredUsernameRepository.class);
         blocks = mock(Blocks.class);
         blockRepository = mock(BlockRepository.class);
+        followRepository = mock(FollowRepository.class);
         service = new UserService(userRepository, mock(RecipeRepository.class),
-                mock(UserPreferencesRepository.class), retiredRepository, new AvatarPaths("https://x/avatars"), blocks, blockRepository);
+                mock(UserPreferencesRepository.class), retiredRepository, new AvatarPaths("https://x/avatars"), blocks, blockRepository,
+                followRepository);
     }
 
     private User user(UUID id, String username) {
@@ -205,5 +210,48 @@ class UserServiceTest {
         when(userRepository.findById(other)).thenReturn(Optional.of(user(other, "bob")));
 
         assertThat(service.getById(null, other).username()).isEqualTo("bob");
+    }
+
+    @Test
+    void getByIdCarriesTheCountsAndFollowedByMe() {
+        when(userRepository.findById(other)).thenReturn(Optional.of(user(other, "bob")));
+        when(followRepository.countByIdFolloweeId(other)).thenReturn(7L);
+        when(followRepository.countByIdFollowerId(other)).thenReturn(3L);
+        when(followRepository.existsById(new FollowId(me, other))).thenReturn(true);
+
+        ProfileDto dto = service.getById(me, other);
+
+        assertThat(dto.followerCount()).isEqualTo(7);
+        assertThat(dto.followingCount()).isEqualTo(3);
+        assertThat(dto.followedByMe()).isTrue();
+        assertThat(dto.blockedByMe()).isFalse();
+    }
+
+    @Test
+    void getByIdForAnAdminWhoBlockedThemStillSaysBlockedByMe() {
+        // Blocks.between exempts admins, so the profile is whole, but the flag must read the block row itself
+        // or an admin could never unblock from the profile.
+        when(userRepository.findById(other)).thenReturn(Optional.of(user(other, "bob")));
+        when(blocks.between(me, other)).thenReturn(false);
+        when(blockRepository.existsById(new BlockId(me, other))).thenReturn(true);
+
+        ProfileDto dto = service.getById(me, other);
+
+        assertThat(dto.username()).isEqualTo("bob");
+        assertThat(dto.blockedByMe()).isTrue();
+    }
+
+    @Test
+    void getByIdSignedOutHasFalseFlagsAndNoViewerLookups() {
+        when(userRepository.findById(other)).thenReturn(Optional.of(user(other, "bob")));
+        when(followRepository.countByIdFolloweeId(other)).thenReturn(2L);
+
+        ProfileDto dto = service.getById(null, other);
+
+        assertThat(dto.followerCount()).isEqualTo(2);
+        assertThat(dto.followedByMe()).isFalse();
+        assertThat(dto.blockedByMe()).isFalse();
+        verify(followRepository, never()).existsById(any());
+        verify(blockRepository, never()).existsById(any());
     }
 }

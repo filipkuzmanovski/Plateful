@@ -89,6 +89,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** A refused follow or block: its own status with code invalid_follow, invalid_block or follow_limit. */
+    @ExceptionHandler(FollowException.class)
+    ProblemDetail handleFollow(FollowException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        problem.setProperty("code", ex.getCode());
+        return problem;
+    }
+
     /** A refused post: its own status with code invalid_post, invalid_recipe, post_limit or storage_full. */
     @ExceptionHandler(PostException.class)
     ProblemDetail handlePost(PostException ex) {
