@@ -13,6 +13,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostSaveRepository;
@@ -59,6 +60,7 @@ public class PostService {
     private final RecipeRepository recipeRepository;
     private final UserRepository userRepository;
     private final RecipeVideoPaths videoPaths;
+    private final AvatarPaths avatarPaths;
     private final PostVisibility visibility;
     private final StorageGuard storageGuard;
     private final ApplicationEventPublisher events;
@@ -72,11 +74,12 @@ public class PostService {
                        RecipeRepository recipeRepository,
                        UserRepository userRepository,
                        RecipeVideoPaths videoPaths,
+                       AvatarPaths avatarPaths,
                        PostVisibility visibility,
                        StorageGuard storageGuard,
                        ApplicationEventPublisher events) {
         this(postRepository, likeRepository, saveRepository, commentRepository, recipeRepository, userRepository,
-                videoPaths, visibility, storageGuard, events, Clock.systemUTC());
+                videoPaths, avatarPaths, visibility, storageGuard, events, Clock.systemUTC());
     }
 
     PostService(PostRepository postRepository,
@@ -86,6 +89,7 @@ public class PostService {
                 RecipeRepository recipeRepository,
                 UserRepository userRepository,
                 RecipeVideoPaths videoPaths,
+                AvatarPaths avatarPaths,
                 PostVisibility visibility,
                 StorageGuard storageGuard,
                 ApplicationEventPublisher events,
@@ -97,6 +101,7 @@ public class PostService {
         this.recipeRepository = recipeRepository;
         this.userRepository = userRepository;
         this.videoPaths = videoPaths;
+        this.avatarPaths = avatarPaths;
         this.visibility = visibility;
         this.storageGuard = storageGuard;
         this.events = events;
@@ -199,7 +204,8 @@ public class PostService {
                 videoPaths.publicUrl(post.getVideoPosterPath()),
                 post.getVideoDurationSeconds(),
                 author == null ? null : author.getId(),
-                author == null ? null : (author.getFirstName() + " " + author.getLastName()).trim(),
+                author == null ? null : author.getUsername(),
+                author == null ? null : avatarPaths.publicUrl(author.getAvatarPath()),
                 post.getCreatedAt(),
                 likeCounts.getOrDefault(post.getId(), 0L),
                 commentCounts.getOrDefault(post.getId(), 0L),

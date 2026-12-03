@@ -6,7 +6,7 @@ import mk.ukim.finki.wp.recipeappbackend.exception.InvalidUsernameException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
-import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserDisplayDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeService;
 import mk.ukim.finki.wp.recipeappbackend.service.UserService;
@@ -202,11 +202,12 @@ class UserControllerTest {
     @Test
     void getPublicProfile_anonymous_is200() throws Exception {
         UUID otherId = UUID.randomUUID();
-        when(userService.getById(otherId)).thenReturn(new UserDisplayDto(otherId, "Bob", "Smith"));
+        when(userService.getById(otherId)).thenReturn(new ProfileDto(otherId, "bob", null, 0, 0, false, false));
 
         mockMvc.perform(get("/api/users/" + otherId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.firstName").value("Bob"));
+                .andExpect(jsonPath("$.username").value("bob"))
+                .andExpect(jsonPath("$.firstName").doesNotExist());
     }
 
     @Test

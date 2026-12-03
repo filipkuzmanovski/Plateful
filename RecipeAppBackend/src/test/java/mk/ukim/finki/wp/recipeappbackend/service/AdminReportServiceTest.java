@@ -73,7 +73,9 @@ class AdminReportServiceTest {
     }
 
     private static User user(String first, String last) {
-        return User.builder().id(UUID.randomUUID()).firstName(first).lastName(last).email(first + "@example.test").build();
+        User u = User.builder().id(UUID.randomUUID()).firstName(first).lastName(last).email(first + "@example.test").build();
+        u.setUsername(first.toLowerCase());
+        return u;
     }
 
     private ContentReport report(UUID recipe, UUID comment, ReportReason reason, String note, OffsetDateTime at) {
@@ -106,12 +108,14 @@ class AdminReportServiceTest {
         ReportedItemDto c = page.getContent().get(0);
         assertThat(c.text()).isEqualTo("Rude words");
         assertThat(c.authorName()).isEqualTo("Cy Commenter");
+        assertThat(c.authorUsername()).isEqualTo("cy");
         assertThat(c.postedAt()).isEqualTo(t0);
         assertThat(c.hidden()).isFalse();
         assertThat(c.openCount()).isEqualTo(3);
         ReportedItemDto r = page.getContent().get(1);
         assertThat(r.text()).isEqualTo("Soup");
         assertThat(r.authorName()).isEqualTo("Al Author");
+        assertThat(r.authorUsername()).isEqualTo("al");
         assertThat(r.hidden()).isTrue();
         assertThat(r.reports()).extracting("reason", "note")
                 .containsExactly(tuple("spam", "ad"), tuple("other", null));
@@ -299,6 +303,7 @@ class AdminReportServiceTest {
         assertThat(item.text()).isEqualTo("Pasta night");
         assertThat(item.posterUrl()).isEqualTo("https://x/recipe-videos/u/p.jpg");
         assertThat(item.authorName()).isEqualTo("Pa Poster");
+        assertThat(item.authorUsername()).isEqualTo("pa");
         assertThat(item.hidden()).isTrue();
         assertThat(item.openCount()).isEqualTo(2);
         assertThat(item.reports()).extracting("reason", "note").containsExactly(tuple("spam", "ad"));

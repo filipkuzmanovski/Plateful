@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.exception.RecipeHiddenException;
 import mk.ukim.finki.wp.recipeappbackend.exception.RecipeNotApprovedException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
@@ -75,9 +76,9 @@ class InteractionReviewGuardTest {
         CommentParents parents = new CommentParents(commentRepository, recipeRepository, postRepository,
                 visibility, postVisibility);
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
-                postRepository, userRepository, visibility, postVisibility, parents);
-        ratingService = new RatingService(ratingRepository, recipeRepository, visibility);
-        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents);
+                postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"));
+        ratingService = new RatingService(ratingRepository, recipeRepository, visibility, new AvatarPaths("https://x/avatars"));
+        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents, new AvatarPaths("https://x/avatars"));
 
         pending = recipe(RecipeStatus.PENDING, false);
         pendingAfterApproval = recipe(RecipeStatus.PENDING, true);

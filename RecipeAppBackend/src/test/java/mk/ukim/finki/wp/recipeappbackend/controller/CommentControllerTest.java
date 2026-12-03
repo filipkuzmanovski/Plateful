@@ -64,7 +64,7 @@ class CommentControllerTest {
 
     private static RecipeCommentDisplayDto sampleComment(String body) {
         return new RecipeCommentDisplayDto(COMMENT_ID,
-                new UserDisplayDto(USER_ID, "Jane", "Doe"), body, 0, 0, null, false);
+                new UserDisplayDto(USER_ID, "jane", null), body, 0, 0, null, false);
     }
 
     @Test

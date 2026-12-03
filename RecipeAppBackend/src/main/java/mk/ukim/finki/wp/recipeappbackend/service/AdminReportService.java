@@ -98,14 +98,14 @@ public class AdminReportService {
                 Recipe r = recipes.get(row.getId());
                 if (r != null) {
                     items.add(new ReportedItemDto("recipe", r.getId(), r.getId(), null, r.getTitle(), null,
-                            nameOf(r.getUser()), r.getCreatedAt(), (int) row.getOpenCount(), r.getHiddenAt() != null,
+                            nameOf(r.getUser()), usernameOf(r.getUser()), r.getCreatedAt(), (int) row.getOpenCount(), r.getHiddenAt() != null,
                             recipeReports.getOrDefault(r.getId(), List.of())));
                 }
             } else if ("post".equals(row.getKind())) {
                 Post p = posts.get(row.getId());
                 if (p != null) {
                     items.add(new ReportedItemDto("post", p.getId(), null, p.getId(), p.getCaption(),
-                            videoPaths.publicUrl(p.getVideoPosterPath()), nameOf(p.getUser()), p.getCreatedAt(),
+                            videoPaths.publicUrl(p.getVideoPosterPath()), nameOf(p.getUser()), usernameOf(p.getUser()), p.getCreatedAt(),
                             (int) row.getOpenCount(), p.getHiddenAt() != null,
                             postReports.getOrDefault(p.getId(), List.of())));
                 }
@@ -115,7 +115,7 @@ public class AdminReportService {
                     UUID recipeId = c.getRecipe() != null ? c.getRecipe().getId() : null;
                     UUID postId = c.getPost() != null ? c.getPost().getId() : null;
                     items.add(new ReportedItemDto("comment", c.getId(), recipeId, postId, c.getBody(), null,
-                            nameOf(c.getUser()), c.getCreatedAt(), (int) row.getOpenCount(), c.getHiddenAt() != null,
+                            nameOf(c.getUser()), usernameOf(c.getUser()), c.getCreatedAt(), (int) row.getOpenCount(), c.getHiddenAt() != null,
                             commentReports.getOrDefault(c.getId(), List.of())));
                 }
             }
@@ -175,6 +175,11 @@ public class AdminReportService {
         return grouped;
     }
 
+    private static String usernameOf(User user) {
+        return user == null ? null : user.getUsername();
+    }
+
+    /** The real name: for admins only, never in a public answer. */
     private static String nameOf(User user) {
         return user == null ? null : (user.getFirstName() + " " + user.getLastName()).trim();
     }

@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.PostException;
 import mk.ukim.finki.wp.recipeappbackend.exception.PostUnavailableException;
@@ -82,6 +83,8 @@ class PostServiceTest {
         recipeVisibility = mock(RecipeVisibility.class);
         events = mock(ApplicationEventPublisher.class);
         author = User.builder().id(USER_ID).firstName("Ana").lastName("Petrova").build();
+        author.setUsername("ana");
+        author.setAvatarPath(USER_ID + "/a.jpg");
         when(users.findById(USER_ID)).thenReturn(Optional.of(author));
         when(posts.save(any(Post.class))).thenAnswer(inv -> {
             Post p = inv.getArgument(0);
@@ -93,7 +96,7 @@ class PostServiceTest {
             }
             return p;
         });
-        service = new PostService(posts, likes, saves, comments, recipes, users, new RecipeVideoPaths(BASE),
+        service = new PostService(posts, likes, saves, comments, recipes, users, new RecipeVideoPaths(BASE), new AvatarPaths("https://x/avatars"),
                 new PostVisibility(recipeVisibility), storage, events, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
@@ -215,7 +218,8 @@ class PostServiceTest {
         assertThat(dto.posterUrl()).isEqualTo(BASE + "/" + POSTER);
         assertThat(dto.durationSeconds()).isEqualTo(30);
         assertThat(dto.authorId()).isEqualTo(USER_ID);
-        assertThat(dto.authorName()).isEqualTo("Ana Petrova");
+        assertThat(dto.authorUsername()).isEqualTo("ana");
+        assertThat(dto.authorAvatarUrl()).isEqualTo("https://x/avatars/" + USER_ID + "/a.jpg");
         assertThat(dto.recipeId()).isEqualTo(RECIPE_ID);
         assertThat(dto.recipeTitle()).isEqualTo("Shopska");
         assertThat(dto.mine()).isTrue();

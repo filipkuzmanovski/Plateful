@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
@@ -73,8 +74,8 @@ class CommentServiceTest {
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findById(any())).thenAnswer(inv -> Optional.of(User.builder().id(inv.getArgument(0)).build()));
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
-                postRepository, userRepository, visibility, postVisibility, parents);
-        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents);
+                postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"));
+        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents, new AvatarPaths("https://x/avatars"));
 
         recipe = Recipe.builder().id(UUID.randomUUID()).title("Soup").status(RecipeStatus.APPROVED)
                 .everApproved(true).user(User.builder().id(recipeAuthorId).build()).build();

@@ -17,6 +17,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +48,7 @@ public class CommentService {
     private final RecipeVisibility visibility;
     private final PostVisibility postVisibility;
     private final CommentParents parents;
+    private final AvatarPaths avatarPaths;
 
     public CommentService(RecipeCommentRepository commentRepository,
                           CommentReactionRepository reactionRepository,
@@ -55,7 +57,8 @@ public class CommentService {
                           UserRepository userRepository,
                           RecipeVisibility visibility,
                           PostVisibility postVisibility,
-                          CommentParents parents) {
+                          CommentParents parents,
+                          AvatarPaths avatarPaths) {
         this.commentRepository = commentRepository;
         this.reactionRepository = reactionRepository;
         this.recipeRepository = recipeRepository;
@@ -64,6 +67,7 @@ public class CommentService {
         this.visibility = visibility;
         this.postVisibility = postVisibility;
         this.parents = parents;
+        this.avatarPaths = avatarPaths;
     }
 
     @Transactional
@@ -74,7 +78,7 @@ public class CommentService {
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         RecipeComment saved = commentRepository.save(dto.toEntity(recipe, author));
-        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0); // brand new: no reactions yet
+        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0, avatarPaths); // brand new: no reactions yet
     }
 
     @Transactional
@@ -85,7 +89,7 @@ public class CommentService {
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         RecipeComment saved = commentRepository.save(dto.toEntity(post, author));
-        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0);
+        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0, avatarPaths);
     }
 
     /** Author-only. */
@@ -105,7 +109,8 @@ public class CommentService {
         RecipeComment savedComment=commentRepository.save(comment);
         return RecipeCommentDisplayDto.fromEntity(savedComment,
                 reactionRepository.countLikesByCommentId(commentId),
-                reactionRepository.countDislikesByCommentId(commentId));
+                reactionRepository.countDislikesByCommentId(commentId),
+                avatarPaths);
     }
 
     /**
@@ -157,7 +162,8 @@ public class CommentService {
             // absent from GROUP BY result = zero reactions
             return RecipeCommentDisplayDto.fromEntity(comment,
                     s != null ? s.likeCount() : 0L,
-                    s != null ? s.dislikeCount() : 0L);
+                    s != null ? s.dislikeCount() : 0L,
+                    avatarPaths);
         });
     }
 

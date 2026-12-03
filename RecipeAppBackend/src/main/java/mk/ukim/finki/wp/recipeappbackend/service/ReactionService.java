@@ -7,6 +7,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.CommentReactionDisplay
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -28,15 +29,18 @@ public class ReactionService {
     private final RecipeCommentRepository commentRepository;
     private final RecipeVisibility visibility;
     private final CommentParents parents;
+    private final AvatarPaths avatarPaths;
 
     public ReactionService(CommentReactionRepository reactionRepository,
                            RecipeCommentRepository commentRepository,
                            RecipeVisibility visibility,
-                           CommentParents parents) {
+                           CommentParents parents,
+                           AvatarPaths avatarPaths) {
         this.reactionRepository = reactionRepository;
         this.commentRepository = commentRepository;
         this.visibility = visibility;
         this.parents = parents;
+        this.avatarPaths = avatarPaths;
     }
 
     /**
@@ -70,7 +74,7 @@ public class ReactionService {
             throw new ResourceNotFoundException("Comment", commentId);
         }
         return reactionRepository.findByCommentId(commentId, pageable)
-                .map(CommentReactionDisplayDto::fromEntity);
+                .map(reaction -> CommentReactionDisplayDto.fromEntity(reaction, avatarPaths));
     }
 
     private static boolean isCommentAuthor(RecipeComment comment, UUID viewerId) {

@@ -7,6 +7,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeRating;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRatingRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,13 +28,16 @@ public class RatingService {
     private final RecipeRatingRepository ratingRepository;
     private final RecipeRepository recipeRepository;
     private final RecipeVisibility visibility;
+    private final AvatarPaths avatarPaths;
 
     public RatingService(RecipeRatingRepository ratingRepository,
                          RecipeRepository recipeRepository,
-                         RecipeVisibility visibility) {
+                         RecipeVisibility visibility,
+                         AvatarPaths avatarPaths) {
         this.ratingRepository = ratingRepository;
         this.recipeRepository = recipeRepository;
         this.visibility = visibility;
+        this.avatarPaths = avatarPaths;
     }
 
     /**
@@ -68,7 +72,7 @@ public class RatingService {
     public Page<RecipeRatingDisplayDto> getForRecipe(UUID viewerId, UUID recipeId, Pageable pageable) {
         visibility.requireVisible(findRecipe(recipeId), viewerId);
         return ratingRepository.findByRecipeId(recipeId, pageable)
-                .map(RecipeRatingDisplayDto::fromEntity);
+                .map(rating -> RecipeRatingDisplayDto.fromEntity(rating, avatarPaths));
     }
 
     private Recipe findRecipe(UUID recipeId) {

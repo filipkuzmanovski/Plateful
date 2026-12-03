@@ -4,7 +4,7 @@ import jakarta.validation.Valid;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeDisplayDto;
-import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserDisplayDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
 import mk.ukim.finki.wp.recipeappbackend.security.CurrentUserId;
 import mk.ukim.finki.wp.recipeappbackend.security.OptionalCurrentUserId;
@@ -68,7 +68,7 @@ public class UserController {
     }
 
     @GetMapping("/{id}")
-    public UserDisplayDto publicProfile(@PathVariable UUID id) {
+    public ProfileDto publicProfile(@PathVariable UUID id) {
         return userService.getById(id);
     }
 

@@ -13,6 +13,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.photo.InvalidVideoException;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipePhotoPaths;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeIngredientRepository;
@@ -77,6 +78,7 @@ class RecipeServiceVideoTest {
                 photoRepository,
                 photoPaths,
                 videoPaths,
+                new AvatarPaths("https://x/avatars"),
                 visibility,
                 mock(RecipeLikeRepository.class),
                 mock(NutritionEstimates.class));

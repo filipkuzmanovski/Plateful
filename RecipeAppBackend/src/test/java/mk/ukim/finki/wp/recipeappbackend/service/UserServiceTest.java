@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.exception.InvalidUsernameException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
@@ -38,7 +39,7 @@ class UserServiceTest {
         userRepository = mock(UserRepository.class);
         retiredRepository = mock(RetiredUsernameRepository.class);
         service = new UserService(userRepository, mock(RecipeRepository.class),
-                mock(UserPreferencesRepository.class), retiredRepository);
+                mock(UserPreferencesRepository.class), retiredRepository, new AvatarPaths("https://x/avatars"));
     }
 
     private User user(UUID id, String username) {

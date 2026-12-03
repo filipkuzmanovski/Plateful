@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -55,7 +56,7 @@ class RecipeServiceEstimateTest {
         service = new RecipeService(recipeRepository, ingredientRepository, mock(RecipeRatingRepository.class),
                 mock(RecipeCommentRepository.class), mock(UserRepository.class), new CuisineCatalog(),
                 photoRepository, new RecipePhotoPaths("https://x/recipe-photos"),
-                new RecipeVideoPaths("https://x/recipe-videos"), visibility, mock(RecipeLikeRepository.class),
+                new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"), visibility, mock(RecipeLikeRepository.class),
                 estimates);
         User owner = User.builder().id(userId).build();
         recipe = Recipe.builder().id(recipeId).user(owner).title("Soup").status(RecipeStatus.APPROVED)

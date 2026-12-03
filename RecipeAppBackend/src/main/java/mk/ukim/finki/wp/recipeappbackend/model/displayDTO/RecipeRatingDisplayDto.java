@@ -2,6 +2,7 @@ package mk.ukim.finki.wp.recipeappbackend.model.displayDTO;
 
 
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeRating;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -20,10 +21,10 @@ public record RecipeRatingDisplayDto(
         Integer rating,
         OffsetDateTime createdAt
 ) {
-    public static RecipeRatingDisplayDto fromEntity(RecipeRating recipeRating) {
+    public static RecipeRatingDisplayDto fromEntity(RecipeRating recipeRating, AvatarPaths avatarPaths) {
         return new RecipeRatingDisplayDto(
                 recipeRating.getId(),
-                UserDisplayDto.fromEntity(recipeRating.getUser()),
+                UserDisplayDto.of(recipeRating.getUser(), avatarPaths),
                 recipeRating.getRating(),
                 recipeRating.getCreatedAt()
         );

@@ -77,7 +77,7 @@ class FeedServiceTest {
     }
 
     private static PostDto dto(UUID id) {
-        return new PostDto(id, null, "v", "p", 5, VIEWER, "A B", SESSION, 0, 0, false, false, null, null, false, false);
+        return new PostDto(id, null, "v", "p", 5, VIEWER, "ab", null, SESSION, 0, 0, false, false, null, null, false, false);
     }
 
     private static long micros(int minutesAgo) {

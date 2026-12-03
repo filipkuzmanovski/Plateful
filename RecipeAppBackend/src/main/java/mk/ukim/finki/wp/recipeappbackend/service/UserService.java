@@ -3,7 +3,7 @@ package mk.ukim.finki.wp.recipeappbackend.service;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
-import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserDisplayDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
@@ -11,6 +11,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.UserPreferencesRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import mk.ukim.finki.wp.recipeappbackend.exception.InvalidUsernameException;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.profile.UsernameRules;
 import mk.ukim.finki.wp.recipeappbackend.repository.RetiredUsernameRepository;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -31,10 +32,13 @@ public class UserService {
     private final RecipeRepository recipeRepository;
     private final UserPreferencesRepository userPreferencesRepository;
     private final RetiredUsernameRepository retiredUsernameRepository;
+    private final AvatarPaths avatarPaths;
 
     public UserService(UserRepository userRepository, RecipeRepository recipeRepository,
                        UserPreferencesRepository userPreferencesRepository,
-                       RetiredUsernameRepository retiredUsernameRepository) {
+                       RetiredUsernameRepository retiredUsernameRepository,
+                       AvatarPaths avatarPaths) {
+        this.avatarPaths = avatarPaths;
         this.retiredUsernameRepository = retiredUsernameRepository;
         this.userRepository = userRepository;
         this.recipeRepository = recipeRepository;
@@ -75,9 +79,9 @@ public class UserService {
     }
 
     @Transactional(readOnly = true)
-    public UserDisplayDto getById(UUID id) {
+    public ProfileDto getById(UUID id) {
         return userRepository.findById(id)
-                .map(UserDisplayDto::fromEntity)
+                .map(user -> ProfileDto.of(user, avatarPaths))
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
     }
 
@@ -132,7 +136,7 @@ public class UserService {
     }
 
     private MyProfileDto toMyProfile(User user) {
-        return MyProfileDto.of(user,
+        return MyProfileDto.of(user, avatarPaths,
                 recipeRepository.countByUserIdAndStatus(user.getId(), RecipeStatus.REJECTED),
                 userPreferencesRepository.existsById(user.getId()));
     }

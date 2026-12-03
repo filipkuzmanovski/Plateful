@@ -59,7 +59,7 @@ class PostEngagementControllerTest {
     }
 
     private static PostDto dto() {
-        return new PostDto(POST_ID, "yum", "v", "p", 30, USER_ID, "Ana Petrova", OffsetDateTime.now(),
+        return new PostDto(POST_ID, "yum", "v", "p", 30, USER_ID, "ana", null, OffsetDateTime.now(),
                 0, 0, false, false, null, null, true, false);
     }
 

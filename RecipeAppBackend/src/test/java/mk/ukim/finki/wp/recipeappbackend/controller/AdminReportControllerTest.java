@@ -63,7 +63,7 @@ class AdminReportControllerTest {
     @Test
     void queue_returnsThePageWithoutReporterFields() throws Exception {
         OffsetDateTime at = OffsetDateTime.parse("2026-11-01T10:00:00Z");
-        var item = new ReportedItemDto("recipe", RECIPE_ID, RECIPE_ID, null, "Soup", null, "Al Author", at, 1, false,
+        var item = new ReportedItemDto("recipe", RECIPE_ID, RECIPE_ID, null, "Soup", null, "Al Author", "al", at, 1, false,
                 List.of(new OpenReportDto("spam", "ad", at)));
         when(reportService.queue(any())).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 20), 1));
 

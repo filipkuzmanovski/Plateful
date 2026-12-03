@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.nutrition.NutritionEstimates;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.CuisineCatalog;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.InvalidCuisineException;
@@ -56,7 +57,7 @@ class RecipeServiceCuisineValidationTest {
                 catalog,
                 mock(RecipePhotoRepository.class),
                 new RecipePhotoPaths("https://x/recipe-photos"),
-                new RecipeVideoPaths("https://x/recipe-videos"),
+                new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 mock(RecipeVisibility.class),
                 mock(RecipeLikeRepository.class),
                 mock(NutritionEstimates.class));

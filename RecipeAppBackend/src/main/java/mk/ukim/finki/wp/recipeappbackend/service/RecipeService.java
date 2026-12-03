@@ -24,6 +24,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipePhotoPaths;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeIngredientRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipePhotoRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRatingRepository;
@@ -69,6 +70,7 @@ public class RecipeService {
     private final RecipePhotoRepository photoRepository;
     private final RecipePhotoPaths photoPaths;
     private final RecipeVideoPaths videoPaths;
+    private final AvatarPaths avatarPaths;
     private final RecipeVisibility visibility;
     private final RecipeLikeRepository likeRepository;
     private final NutritionEstimates estimates;
@@ -82,6 +84,7 @@ public class RecipeService {
                          RecipePhotoRepository photoRepository,
                          RecipePhotoPaths photoPaths,
                          RecipeVideoPaths videoPaths,
+                         AvatarPaths avatarPaths,
                          RecipeVisibility visibility,
                          RecipeLikeRepository likeRepository,
                          NutritionEstimates estimates) {
@@ -94,6 +97,7 @@ public class RecipeService {
         this.photoRepository = photoRepository;
         this.photoPaths = photoPaths;
         this.videoPaths = videoPaths;
+        this.avatarPaths = avatarPaths;
         this.visibility = visibility;
         this.likeRepository = likeRepository;
         this.estimates = estimates;
@@ -335,7 +339,8 @@ public class RecipeService {
                 ratingRepository.countByRecipeId(recipe.getId()),
                 commentRepository.countByRecipeId(recipe.getId()),
                 likeRepository.countByIdRecipeId(recipe.getId()),
-                videoPaths.toDisplay(recipe)
+                videoPaths.toDisplay(recipe),
+                avatarPaths
         ).withEstimate(estimates.forRecipe(recipe));
     }
 
@@ -442,7 +447,8 @@ public class RecipeService {
                     summary != null ? summary.ratingCount() : 0L,
                     commentCounts.getOrDefault(recipe.getId(), 0L),
                     likeCounts.getOrDefault(recipe.getId(), 0L),
-                    videoPaths.toDisplay(recipe)
+                    videoPaths.toDisplay(recipe),
+                    avatarPaths
             );
             return withReview ? dto.withReview(RecipeReviewDto.of(recipe)) : dto;
         });
