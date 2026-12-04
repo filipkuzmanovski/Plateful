@@ -29,7 +29,8 @@ export default function PrivacyPage() {
                 our authentication provider, so we never see it.
               </li>
               <li>
-                <Strong>Profile:</Strong> your first and last name.
+                <Strong>Profile:</Strong> your first and last name, your username and, if you add one, your profile
+                photo and the people you follow and block.
               </li>
               <li>
                 <Strong>Age confirmation:</Strong> we record that you confirmed you are 13 or older, and when. Your
@@ -180,7 +181,7 @@ export default function PrivacyPage() {
           body: (
             <>
               <p>
-                Recipes, photos and videos, ratings, comments and your display name are visible to anyone who visits{' '}
+                Recipes, photos and videos, ratings, comments and your username are visible to anyone who visits{' '}
                 {SITE.name}, not only to people who are signed in. Please do not post anything you want to keep private.
               </p>
               <p>
@@ -230,6 +231,28 @@ export default function PrivacyPage() {
                 Videos are shrunk (re-encoded) on your device before they are uploaded, where your browser supports
                 it. If it does not, a clip of up to 20 MB is uploaded as it is, and a larger clip is refused. An MP4
                 is also kept as it is when shrinking would not make it smaller.
+              </p>
+            </>
+          ),
+        },
+        {
+          id: 'profiles-follows-blocking',
+          title: 'Profiles, follows and blocking',
+          body: (
+            <>
+              <p>
+                Your username, your profile photo and your follower and following counts are public. Everyone sees your
+                username instead of your name, and only you and admins can see your real name.
+              </p>
+              <p>
+                Who you follow and who follows you is visible only to you. Other people see the counts, not the lists.
+              </p>
+              <p>
+                Blocking is private. The person you block is not told, and nobody else can see who you have blocked.
+              </p>
+              <p>
+                Profile photos are kept in Supabase Storage. A photo is deleted from Supabase Storage when you remove or
+                replace it.
               </p>
             </>
           ),

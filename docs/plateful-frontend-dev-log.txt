@@ -6023,3 +6023,54 @@ Your manual steps
      database password set, or ask me to. Nothing should skip.
   4. Post a short clip with sound, check it plays in the feed, delete it,
      and check both files are gone from the recipe-videos bucket.
+
+
+
+################################################################################
+################################################################################
+ PART 27 — FOLLOWS, PROFILES AND BLOCKING
+ Branch: feature/follows
+################################################################################
+################################################################################
+
+Why this exists
+---------------
+Plateful is a social app now, so people need a public face that is not their
+real name, a way to follow cooks they like, and a way to get away from
+people they do not. This is sub-project 3 of 3 of the social plan.
+Spec: docs/superpowers/specs/2026-12-03-follows-profiles-and-blocking-design.md
+
+What was built
+--------------
+  - Usernames replace real names everywhere in public (3 to 20 characters:
+    a-z, 0-9, dot and underscore). Real names are seen only by the person
+    and by admins. No public answer contains firstName or lastName.
+  - Profile photos: pick, crop and shrink in the browser, upload to the new
+    avatars bucket in Supabase Storage. Removing or replacing a photo
+    deletes the old file.
+  - Follows: a Follow button on profiles and next to the author in the feed.
+    The feed has two tabs, For you and Following. Followers and Following
+    lists are private to the owner, others see only the counts.
+  - Blocking: from a post menu, a profile or settings. A block removes
+    follows both ways and hides posts, recipes and comments in both
+    directions. Blocked people are not told. Settings has the list to unblock.
+  - Profile reports: you can report a profile. Admins see "Profile" items in
+    the Reports queue with Remove photo, Reset username and Dismiss.
+  - Needs-username gating: an account without a username is sent to "Pick a
+    username" and the backend refuses the actions that need one.
+  - Privacy and Terms updated, and the policy date moved to 4 December 2026.
+
+Your manual steps
+-----------------
+  1. Run docs/supabase/avatars-storage.sql once in the Supabase SQL editor.
+     (Already done.)
+  2. Restart the backend after merging so V17 runs. (Already done.)
+  3. Sign in with an existing account. You should land on "Pick a username".
+
+Not checked automatically
+-------------------------
+  - The photo crop and shrink (canvas) and the real Supabase avatar upload
+    only ran under jsdom with mocks. They have never run in a real browser.
+  - The DbTests (Following feed, blocks in both directions, V17 constraints)
+    were run only by the controller, against the live database.
+  - Backend tests were not run by the frontend task.

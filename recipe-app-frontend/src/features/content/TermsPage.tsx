@@ -45,6 +45,16 @@ export default function TermsPage() {
           ),
         },
         {
+          id: 'usernames-and-photos',
+          title: 'Usernames and profile photos',
+          body: (
+            <p>
+              Usernames and profile photos must follow the same content rules as posts. Admins can remove a profile
+              photo or reset a username that breaks them.
+            </p>
+          ),
+        },
+        {
           id: 'acceptable-use',
           title: 'Acceptable use',
           body: (
