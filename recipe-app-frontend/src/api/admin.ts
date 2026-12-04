@@ -10,7 +10,7 @@ export interface ReportEntry {
 
 /** One reported recipe or comment in the admin queue. Never carries who reported it. */
 export interface ReportedItem {
-  kind: 'recipe' | 'comment' | 'post';
+  kind: 'recipe' | 'comment' | 'post' | 'profile';
   id: string;
   /** The recipe itself, or a recipe comment's recipe; null for a post and a post comment. */
   recipeId: string | null;
@@ -27,6 +27,12 @@ export interface ReportedItem {
   hidden: boolean;
   /** Oldest first. */
   reports: ReportEntry[];
+  /** Profile only: the person's current username and photo. */
+  username?: string | null;
+  avatarUrl?: string | null;
+  /** Profile only: what the newest open report saw; reportedAvatarUrl is null when no photo was reported. */
+  reportedUsername?: string | null;
+  reportedAvatarUrl?: string | null;
 }
 
 /** The reported items waiting for an admin, in the order the server ranks them. */
@@ -73,6 +79,24 @@ export const isAdminMfaSetupRequired = (e: unknown): boolean =>
 /** An admin takes down any post; its author is emailed the reason. */
 export const removePost = (id: string, reason: string) =>
   apiVoid(`/api/admin/posts/${encodeURIComponent(id)}/remove`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+
+/** Closes the open reports on a person's profile without acting on it. */
+export const dismissProfile = (id: string) =>
+  apiVoid(`/api/admin/reports/users/${encodeURIComponent(id)}/dismiss`, { method: 'POST' });
+
+/** An admin removes a person's photo; 409 photo_changed when it is no longer the reported one. */
+export const removePhoto = (id: string, reason: string) =>
+  apiVoid(`/api/admin/users/${encodeURIComponent(id)}/remove-photo`, {
+    method: 'POST',
+    body: JSON.stringify({ reason }),
+  });
+
+/** An admin resets a person's username (they pick a new one); the person is told the reason. */
+export const resetUsername = (id: string, reason: string) =>
+  apiVoid(`/api/admin/users/${encodeURIComponent(id)}/reset-username`, {
     method: 'POST',
     body: JSON.stringify({ reason }),
   });
