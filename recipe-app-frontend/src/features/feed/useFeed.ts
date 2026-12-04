@@ -92,6 +92,16 @@ export function patchAuthor(queryClient: QueryClient, authorId: string, change: 
 }
 
 /**
+ * After the viewer followed or unfollowed someone, from any Follow control (the feed's, a profile's, the
+ * Following list's): every loaded post by them shows the new state, and the Following tab is marked to load fresh
+ * next time it is opened. Not now: a refetch would move the list under the viewer. The patch keeps that mark.
+ */
+export function onFollowChanged(queryClient: QueryClient, meId: string | null | undefined, authorId: string, on: boolean) {
+  patchAuthor(queryClient, authorId, (p) => ({ ...p, authorFollowedByMe: on }));
+  void queryClient.invalidateQueries({ queryKey: ['feed', meId ?? null, 'following'], refetchType: 'none' });
+}
+
+/**
  * Takes every loaded post by one author out of both tabs, after blocking them. The list is filtered where it is
  * rather than refetched, so the viewer stays in place; later pages come from the server without them.
  */

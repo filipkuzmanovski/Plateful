@@ -799,3 +799,141 @@ test('followThenLike_stillReloadsTheFollowingTab', async () => {
   expect(await screen.findByText('Caption 5')).toBeInTheDocument();
   expect(screen.queryByText('Follow cooks to see their posts here.')).not.toBeInTheDocument();
 });
+
+// --- Follows made outside the feed (profile, /me/following) reach the cached feed ---
+
+/** Server state for one cook, u-7 (@ana): For you always has their post; Following has it while it is followed. */
+function stubCookServer(initiallyFollowed: boolean) {
+  const server_ = { followed: initiallyFollowed, calls: [] as string[] };
+  const cook = () => post(5, { authorId: 'u-7', authorUsername: 'ana', authorFollowedByMe: server_.followed });
+  server.use(
+    http.get(`${BASE}/api/posts/feed`, ({ request }) => {
+      const following = new URL(request.url).searchParams.get('following') === 'true';
+      const items = following ? (server_.followed ? [cook()] : []) : [cook()];
+      return HttpResponse.json({ items, nextCursor: null, session: '2026-11-08T12:00:00Z' });
+    }),
+    http.get(`${BASE}/api/users/u-1`, () => HttpResponse.json({
+      id: 'u-1', username: 'jane_doe', avatarUrl: null, followerCount: 0, followingCount: server_.followed ? 1 : 0,
+      followedByMe: false, blockedByMe: false,
+    })),
+    http.get(`${BASE}/api/users/u-7`, () => HttpResponse.json({
+      id: 'u-7', username: 'ana', avatarUrl: null, followerCount: server_.followed ? 1 : 0, followingCount: 0,
+      followedByMe: server_.followed, blockedByMe: false,
+    })),
+    http.get(`${BASE}/api/users/u-7/recipes`, () => HttpResponse.json(pageOf([]))),
+    http.get(`${BASE}/api/users/u-7/posts`, () => HttpResponse.json(pageOf([]))),
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+    http.get(`${BASE}/api/users/me/following`, () =>
+      HttpResponse.json(pageOf(server_.followed ? [{ id: 'u-7', username: 'ana', avatarUrl: null }] : [])),
+    ),
+    http.put(`${BASE}/api/users/u-7/follow`, () => { server_.followed = true; server_.calls.push('PUT'); return new HttpResponse(null, { status: 204 }); }),
+    http.delete(`${BASE}/api/users/u-7/follow`, () => { server_.followed = false; server_.calls.push('DELETE'); return new HttpResponse(null, { status: 204 }); }),
+  );
+  return server_;
+}
+
+test('followFromProfile_thenTheFollowingTabLoadsTheNewCook_andForYouDropsTheFollowButton', async () => {
+  const cookServer = stubCookServer(false);
+  const qc = newTestQueryClient();
+  const user = userEvent.setup();
+
+  // Both tabs are cached: Following empty, For you with @ana's post and its Follow button.
+  const feed = renderApp('/feed?tab=following', qc);
+  await user.click(await screen.findByRole('link', { name: 'Go to For you' }));
+  expect(await screen.findByRole('button', { name: 'Follow' })).toBeInTheDocument();
+  feed.unmount();
+
+  const profile = renderApp('/users/u-7', qc);
+  await user.click(await screen.findByRole('button', { name: 'Follow' }));
+  await screen.findByRole('button', { name: 'Following' });
+  await waitFor(() => expect(qc.isMutating()).toBe(0));
+  expect(cookServer.calls).toEqual(['PUT']);
+  profile.unmount();
+
+  renderApp('/feed', qc);
+  await screen.findByText('Caption 5');
+  expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
+  await user.click(screen.getByRole('link', { name: 'Following' }));
+  expect(await screen.findByText('Caption 5')).toBeInTheDocument();
+  expect(screen.queryByText('Follow cooks to see their posts here.')).not.toBeInTheDocument();
+});
+
+test('unfollowFromTheFollowingList_forYouShowsFollowAgain_andTheFollowingTabReloads', async () => {
+  const cookServer = stubCookServer(true);
+  const qc = newTestQueryClient();
+  const user = userEvent.setup();
+
+  // Both tabs are cached with @ana's post, followed, so no Follow button.
+  const feed = renderApp('/feed?tab=following', qc);
+  await screen.findByText('Caption 5');
+  await user.click(screen.getByRole('link', { name: 'For you' }));
+  await screen.findByText('Caption 5');
+  expect(screen.queryByRole('button', { name: 'Follow' })).not.toBeInTheDocument();
+  feed.unmount();
+
+  const list = renderApp('/me/following', qc);
+  await user.click(await screen.findByRole('button', { name: 'Unfollow @ana' }));
+  await waitFor(() => expect(qc.isMutating()).toBe(0));
+  expect(cookServer.calls).toEqual(['DELETE']);
+  list.unmount();
+
+  renderApp('/feed', qc);
+  await screen.findByText('Caption 5');
+  expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument();
+  await user.click(screen.getByRole('link', { name: 'Following' }));
+  expect(await screen.findByText('Follow cooks to see their posts here.')).toBeInTheDocument();
+  expect(screen.queryByText('Caption 5')).not.toBeInTheDocument();
+});
+
+// --- A block that empties the loaded list while more pages remain ---
+
+test('block_thatEmptiesTheLoadedList_fetchesTheNextPage_insteadOfTheEmptyState', async () => {
+  // Five posts, all @ana's: the viewer is on the first, too far from the end for the prefetch to have asked for page 2.
+  const firstPage = [1, 2, 3, 4, 5].map((n) => post(n, { authorId: 'u-7', authorUsername: 'ana' }));
+  const requests: URL[] = [];
+  server.use(
+    http.get(`${BASE}/api/posts/feed`, ({ request }) => {
+      const url = new URL(request.url);
+      requests.push(url);
+      return url.searchParams.has('cursor')
+        ? HttpResponse.json({ items: [post(9, { authorId: 'u-9', authorUsername: 'cy' })], nextCursor: null, session: 'page-2-session' })
+        : HttpResponse.json({ items: firstPage, nextCursor: 'c-1', session: '2026-11-08T12:00:00Z' });
+    }),
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+    http.put(`${BASE}/api/users/u-7/block`, () => new HttpResponse(null, { status: 204 })),
+  );
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await waitForFeed();
+  expect(requests).toHaveLength(1);
+
+  await user.click(screen.getAllByRole('button', { name: 'More' })[0]);
+  await user.click(screen.getByRole('button', { name: 'Block @ana' }));
+  await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Block' }));
+
+  expect(await screen.findByText('Caption 9')).toBeInTheDocument();
+  expect(requests).toHaveLength(2);
+  expect(requests[1].searchParams.get('cursor')).toBe('c-1');
+  expect(screen.queryByText('No posts yet. Be the first.')).not.toBeInTheDocument();
+  expect(screen.queryByText('Caption 1')).not.toBeInTheDocument();
+});
+
+test('emptyLoadedList_withMorePages_showsLoading_notTheEmptyState', async () => {
+  // A page left empty (here: only the start post, which is dropped from later pages) while more remain.
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  server.use(
+    http.get(`${BASE}/api/posts/feed`, async ({ request }) => {
+      if (new URL(request.url).searchParams.has('cursor')) {
+        await gate;
+        return HttpResponse.json({ items: [post(9)], nextCursor: null, session: 'page-2-session' });
+      }
+      return HttpResponse.json({ items: [], nextCursor: 'c-1', session: '2026-11-08T12:00:00Z' });
+    }),
+  );
+  renderApp('/feed');
+  expect(await screen.findByRole('status')).toHaveTextContent('Loading…');
+  expect(screen.queryByText('No posts yet. Be the first.')).not.toBeInTheDocument();
+  release();
+  expect(await screen.findByText('Caption 9')).toBeInTheDocument();
+});

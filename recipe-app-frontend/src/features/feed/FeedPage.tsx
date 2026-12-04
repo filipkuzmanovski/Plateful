@@ -86,12 +86,14 @@ function FeedStage({ tab, startPostId, signedIn, muted, onToggleMuted, followTou
   const active = useActivePost(scroller, posts.length);
   const unavailable = feed.data?.pages[0]?.unavailable ?? false;
 
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = feed;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = feed;
+  // Near the end, or with nothing loaded left (a block can take every loaded post out) while more pages remain.
+  // Not again after a failed page: the error shows instead of a retry loop.
   useEffect(() => {
-    if (hasNextPage && !isFetchingNextPage && posts.length > 0 && active >= posts.length - PREFETCH_WITHIN) {
+    if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError && active >= posts.length - PREFETCH_WITHIN) {
       void fetchNextPage();
     }
-  }, [active, posts.length, hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [active, posts.length, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
 
   // Once per post per visit; views need a signed-in user.
   const watched = useRef(new Set<string>());
@@ -138,7 +140,8 @@ function FeedStage({ tab, startPostId, signedIn, muted, onToggleMuted, followTou
   let body: ReactNode;
   if (feed.isError) {
     body = <Message>Couldn't load the feed.</Message>;
-  } else if (feed.isPending) {
+  } else if (feed.isPending || (posts.length === 0 && hasNextPage)) {
+    // Empty with more pages to come (e.g. a block emptied what was loaded): the effect above is fetching the next.
     body = <Message><span role="status">Loading…</span></Message>;
   } else if (posts.length === 0 && tab === 'following') {
     body = <EmptyFollowing />;

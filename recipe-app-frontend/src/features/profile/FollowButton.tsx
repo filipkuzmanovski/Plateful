@@ -5,6 +5,7 @@ import { ApiError } from '@/api/client';
 import { follow, unfollow } from '@/api/follows';
 import { useAuth } from '@/auth/AuthProvider';
 import { useSignInGate } from '@/auth/useSignInGate';
+import { onFollowChanged } from '@/features/feed/useFeed';
 import type { Profile } from '@/lib/types';
 
 const LIMIT = "You're following a lot of people today. Try again tomorrow.";
@@ -34,6 +35,8 @@ export function FollowButton({ user }: { user: Profile }) {
         e instanceof ApiError && e.code === 'follow_limit' ? LIMIT : "Couldn't update your follow. Please try again.",
       );
     },
+    // The feed's Follow buttons and its Following tab catch up too.
+    onSuccess: (_d, on) => onFollowChanged(queryClient, me?.id, user.id, on),
     onSettled: () => {
       // Reconcile with the server (an idempotent PUT may not have changed the count) and refresh my own "following" count.
       void queryClient.invalidateQueries({ queryKey: key });

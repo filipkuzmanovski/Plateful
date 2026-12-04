@@ -312,7 +312,11 @@ export default function ReportsPage() {
       <ReasonDialog
         open={removing !== null}
         title={removing && removing.type !== 'remove' ? `${removeLabel}?` : `Remove this ${removing ? itemWord(removing) : 'item'}?`}
-        description="The author will get an email with your reason."
+        description={
+          removing && removing.type !== 'remove'
+            ? 'The person will get an email with your reason.'
+            : 'The author will get an email with your reason.'
+        }
         confirmLabel={removeLabel}
         busy={act.isPending}
         error={reasonError}

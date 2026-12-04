@@ -225,6 +225,7 @@ test('reportsQueue_postEntry_openDismissRemove', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText('Remove this post?')).toBeInTheDocument();
+  expect(within(dialog).getByText('The author will get an email with your reason.')).toBeInTheDocument();
   await userEvent.type(within(dialog).getByLabelText('Reason'), 'Spam video');
   serve([]);
   await userEvent.click(within(dialog).getByRole('button', { name: 'Remove post' }));
@@ -309,6 +310,9 @@ test.each([
   renderApp('/admin/reports');
   await userEvent.click(await screen.findByRole('button', { name: label }));
   const dialog = await screen.findByRole('dialog');
+  // A profile has a person, not an author; both actions email them (ProfileActionedEvent).
+  expect(within(dialog).getByText('The person will get an email with your reason.')).toBeInTheDocument();
+  expect(within(dialog).queryByText('The author will get an email with your reason.')).not.toBeInTheDocument();
   await userEvent.type(within(dialog).getByLabelText('Reason'), 'Inappropriate');
   serve([]);
   await userEvent.click(within(dialog).getByRole('button', { name: confirm }));

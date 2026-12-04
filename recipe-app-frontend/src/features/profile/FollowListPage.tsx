@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { getFollowers, getFollowing, unfollow } from '@/api/follows';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button, EmptyState, Spinner } from '@/components/ui';
+import { onFollowChanged } from '@/features/feed/useFeed';
 import type { UserDisplay } from '@/lib/types';
 import { Avatar, PLACEHOLDER_NAME } from './Avatar';
 import { userLabel } from './UserBadge';
@@ -41,6 +42,7 @@ export default function FollowListPage({ kind }: { kind: 'followers' | 'followin
       setGone(u.id, false);
       toast.error("Couldn't unfollow. Please try again.");
     },
+    onSuccess: (_d, u) => onFollowChanged(queryClient, profile?.id, u.id, false),
     onSettled: (_d, _e, u) => {
       void queryClient.invalidateQueries({ queryKey: ['user', profile?.id] });
       void queryClient.invalidateQueries({ queryKey: ['user', u.id] });

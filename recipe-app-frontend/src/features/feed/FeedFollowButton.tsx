@@ -5,7 +5,7 @@ import { follow, unfollow } from '@/api/follows';
 import type { Post } from '@/api/posts';
 import { useAuth } from '@/auth/AuthProvider';
 import { useSignInGate } from '@/auth/useSignInGate';
-import { patchAuthor } from './useFeed';
+import { onFollowChanged, patchAuthor } from './useFeed';
 
 const LIMIT = "You're following a lot of people today. Try again tomorrow.";
 
@@ -36,12 +36,12 @@ export function FeedFollowButton({ post, onTouched }: { post: Post; onTouched: (
         e instanceof ApiError && e.code === 'follow_limit' ? LIMIT : "Couldn't update your follow. Please try again.",
       );
     },
+    // The Following tab gains or loses this cook on its next load (the same step the profile and list controls take).
+    onSuccess: (_d, on) => onFollowChanged(queryClient, me?.id, authorId, on),
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: ['user', authorId] });
       void queryClient.invalidateQueries({ queryKey: ['user', me?.id] });
       void queryClient.invalidateQueries({ queryKey: ['following'] });
-      // The Following tab gains or loses this cook on its next load; refetching it now would move the list under the viewer.
-      void queryClient.invalidateQueries({ queryKey: ['feed', me?.id ?? null, 'following'], refetchType: 'none' });
     },
   });
 
