@@ -154,23 +154,37 @@ public class AdminModerationService {
      * Reset username: the name goes into retired_usernames (nobody can pick it again, them included), the
      * person's username becomes null (they pick a new one on their next visit), the open reports are marked
      * {@code actioned} and the reason is emailed. No open report is 404.
+     * <p>
+     * The name the newest open report saw is retired too when the person has renamed since and nobody holds it
+     * now, so an offender who renamed before the admin acted cannot pick the reported name again.
      */
     @Transactional
     public void resetUsername(UUID adminId, UUID userId, String reason) {
         String trimmed = validReason(reason);
         User user = lockUser(userId);
-        if (reportRepository.actionOpenForUser(userId) == 0) {
-            throw noOpenReport(userId); // rolls back; nothing was changed yet
-        }
+        ContentReport newest = reportRepository
+                .findFirstByReportedUserIdAndStateOrderByCreatedAtDescIdDesc(userId, ContentReport.OPEN)
+                .orElseThrow(() -> noOpenReport(userId)); // nothing was changed yet
+        reportRepository.actionOpenForUser(userId);
         String oldName = user.getUsername();
         if (oldName != null) {
-            RetiredUsername retired = new RetiredUsername();
-            retired.setUsername(oldName);
-            retiredUsernameRepository.save(retired);
+            retire(oldName);
             user.setUsername(null);
+        }
+        String reportedName = newest.getReportedUsername();
+        if (reportedName != null && !reportedName.equals(oldName)
+                && userRepository.findByUsername(reportedName).isEmpty()
+                && !retiredUsernameRepository.existsById(reportedName)) {
+            retire(reportedName);
         }
         events.publishEvent(new ProfileActionedEvent(userId, ProfileActionedEvent.Action.USERNAME_RESET,
                 oldName, trimmed, user.getEmail(), adminId));
+    }
+
+    private void retire(String username) {
+        RetiredUsername retired = new RetiredUsername();
+        retired.setUsername(username);
+        retiredUsernameRepository.save(retired);
     }
 
     /** Row-locked before anything about the person is read (see the class comment). */

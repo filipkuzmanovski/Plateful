@@ -69,7 +69,7 @@ class UserServiceTest {
     @Test
     void updateProfileSetsNormalizedUsername() {
         User u = user(me, null);
-        when(userRepository.findById(me)).thenReturn(Optional.of(u));
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(u));
         when(userRepository.findByUsername("ana.cooks")).thenReturn(Optional.empty());
 
         MyProfileDto dto = service.updateProfile(me, new UserCreateDto("Ana", "K", " Ana.Cooks "));
@@ -79,8 +79,28 @@ class UserServiceTest {
     }
 
     @Test
+    void updateProfileLocksTheRowSoAConcurrentPhotoOrModerationChangeIsNotWrittenBack() {
+        User u = user(me, "ana");
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(u));
+        when(userRepository.findByUsername("ana")).thenReturn(Optional.of(u));
+
+        service.updateProfile(me, new UserCreateDto("A", "B", "ana"));
+
+        verify(userRepository).findForUpdateById(me);
+        verify(userRepository, never()).findById(any());
+    }
+
+    @Test
+    void updateProfileOfUnknownUserIsNotFound() {
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.updateProfile(me, new UserCreateDto("A", "B", "ana")))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
     void updateProfileRefusesNameAnotherUserHasCaseInsensitively() {
-        when(userRepository.findById(me)).thenReturn(Optional.of(user(me, null)));
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
         when(userRepository.findByUsername("ana")).thenReturn(Optional.of(user(other, "ana")));
 
         assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "ANA")), "taken");
@@ -88,7 +108,7 @@ class UserServiceTest {
 
     @Test
     void updateProfileRefusesRetiredName() {
-        when(userRepository.findById(me)).thenReturn(Optional.of(user(me, null)));
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
         when(retiredRepository.existsById("gone")).thenReturn(true);
 
         assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "gone")), "taken");
@@ -97,7 +117,7 @@ class UserServiceTest {
     @Test
     void updateProfileAllowsOwnCurrentName() {
         User u = user(me, "ana");
-        when(userRepository.findById(me)).thenReturn(Optional.of(u));
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(u));
         when(userRepository.findByUsername("ana")).thenReturn(Optional.of(u));
 
         assertThat(service.updateProfile(me, new UserCreateDto("A", "B", "ana")).username()).isEqualTo("ana");
@@ -105,7 +125,7 @@ class UserServiceTest {
 
     @Test
     void updateProfileRefusesBadFormatAndReserved() {
-        when(userRepository.findById(me)).thenReturn(Optional.of(user(me, null)));
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
 
         assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "a..b")), "format");
         assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "admin")), "reserved");
@@ -114,7 +134,7 @@ class UserServiceTest {
     @Test
     void updateProfileRequiresUsername() {
         User u = user(me, "ana");
-        when(userRepository.findById(me)).thenReturn(Optional.of(u));
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(u));
 
         assertInvalid(() -> service.updateProfile(me, new UserCreateDto("New", "Name", null)), "format");
         assertInvalid(() -> service.updateProfile(me, new UserCreateDto("New", "Name", "  ")), "format");

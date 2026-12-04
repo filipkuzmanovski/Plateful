@@ -411,6 +411,43 @@ class CommentServiceTest {
     }
 
     @Test
+    void edit_ownCommentOnRecipeOfSomeoneInABlock_isCommentBlocked_butDeleteStillWorks() {
+        when(blockRepository.existsBetween(commenterId, recipeAuthorId)).thenReturn(true);
+
+        assertThatThrownBy(() -> commentService.edit(commenterId, shown.getId(), new RecipeCommentCreateDto("Edited")))
+                .isExactlyInstanceOf(CommentBlockedException.class)
+                .hasMessage("You can't comment here.");
+        assertThat(shown.getBody()).isEqualTo("Too salty");
+        verify(commentRepository, never()).save(any());
+
+        commentService.delete(commenterId, shown.getId()); // the author can still take it down (db0914d)
+        verify(commentRepository).delete(shown);
+    }
+
+    @Test
+    void edit_ownCommentOnPostOfSomeoneInABlock_isCommentBlocked_notUnavailable() {
+        RecipeComment c = postComment(post(null), null); // by commenterId on recipeAuthorId's post
+        when(blockRepository.existsBetween(commenterId, recipeAuthorId)).thenReturn(true);
+
+        assertThatThrownBy(() -> commentService.edit(commenterId, c.getId(), new RecipeCommentCreateDto("Edited")))
+                .isExactlyInstanceOf(CommentBlockedException.class)
+                .hasMessage("You can't comment here.");
+        verify(commentRepository, never()).save(any());
+    }
+
+    @Test
+    void edit_byAnAdmin_ignoresABlockWithTheOwner() {
+        RecipeComment mine = RecipeComment.builder().id(UUID.randomUUID()).recipe(recipe)
+                .user(User.builder().id(adminId).build()).body("Admin note").build();
+        when(commentRepository.findForUpdateById(mine.getId())).thenReturn(Optional.of(mine));
+        when(blockRepository.existsBetween(any(), any())).thenReturn(true);
+
+        commentService.edit(adminId, mine.getId(), new RecipeCommentCreateDto("Edited"));
+
+        assertThat(mine.getBody()).isEqualTo("Edited");
+    }
+
+    @Test
     void add_byAnAdmin_ignoresBlocks() {
         when(blockRepository.existsBetween(any(), any())).thenReturn(true);
         Post live = post(null);

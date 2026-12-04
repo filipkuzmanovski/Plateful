@@ -75,12 +75,6 @@ public class AvatarService {
         return userService.myProfile(userId);
     }
 
-    /** Moderation: no username needed (the person may not have one). */
-    @Transactional
-    public void adminRemove(UUID userId) {
-        clear(userId);
-    }
-
     private void clear(UUID userId) {
         User user = find(userId);
         String previous = user.getAvatarPath();

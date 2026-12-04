@@ -134,13 +134,4 @@ class AvatarServiceTest {
         assertThat(user.getAvatarPath()).isNull();
         verify(events).publishEvent(new AvatarFileDeletedEvent(oldPath));
     }
-
-    @Test
-    void adminRemove_skipsTheUsernameGuard() {
-
-        service.adminRemove(me);
-
-        assertThat(user.getAvatarPath()).isNull();
-        verify(events).publishEvent(new AvatarFileDeletedEvent(oldPath));
-    }
 }

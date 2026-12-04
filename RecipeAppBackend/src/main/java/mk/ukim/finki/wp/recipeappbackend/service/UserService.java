@@ -111,10 +111,14 @@ public class UserService {
      * Update own names and username (the username is required). No ownership check needed: the id IS the
      * authenticated user's id from the JWT. A person with no username yet sets one through this
      * same call.
+     * <p>
+     * The row is locked ({@code findForUpdateById}) before it is read: the flush writes every column, so an
+     * unlocked read overlapping a photo change, an admin Remove photo or an admin Reset username would write
+     * the stale avatar_path or username back and undo it.
      */
     @Transactional
     public MyProfileDto updateProfile(UUID id, UserCreateDto dto) {
-        User user = userRepository.findById(id)
+        User user = userRepository.findForUpdateById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("User", id));
         String username = UsernameRules.normalize(dto.username());
         ensureUsable(username, id); // required on every edit; null or blank is "format"

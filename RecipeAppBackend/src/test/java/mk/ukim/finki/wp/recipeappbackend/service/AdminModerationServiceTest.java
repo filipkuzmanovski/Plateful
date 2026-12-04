@@ -461,6 +461,7 @@ class AdminModerationServiceTest {
     @Test
     void resetUsername_retiresTheName_clearsIt_actionsReports_andEmails() {
         User u = lockedProfile("tia.rude", profileId + "/a.webp");
+        newestOpenReport("tia.rude", profileId + "/a.webp");
         when(reportRepository.actionOpenForUser(profileId)).thenReturn(3);
 
         service.resetUsername(adminId, profileId, " Offensive name ");
@@ -477,12 +478,14 @@ class AdminModerationServiceTest {
     @Test
     void resetUsername_locksTheUserFirst() {
         lockedProfile("tia", null);
+        newestOpenReport("tia", null);
         when(reportRepository.actionOpenForUser(profileId)).thenReturn(1);
 
         service.resetUsername(adminId, profileId, "Rude");
 
         var order = inOrder(userRepository, reportRepository);
         order.verify(userRepository).findForUpdateById(profileId);
+        order.verify(reportRepository).findFirstByReportedUserIdAndStateOrderByCreatedAtDescIdDesc(profileId, ContentReport.OPEN);
         order.verify(reportRepository).actionOpenForUser(profileId);
         verify(userRepository, never()).findById(any());
     }
@@ -490,11 +493,13 @@ class AdminModerationServiceTest {
     @Test
     void resetUsername_withoutAnOpenReport_is404AndChangesNothing() {
         User u = lockedProfile("tia", null);
-        when(reportRepository.actionOpenForUser(profileId)).thenReturn(0);
+        when(reportRepository.findFirstByReportedUserIdAndStateOrderByCreatedAtDescIdDesc(profileId, ContentReport.OPEN))
+                .thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.resetUsername(adminId, profileId, "Rude"))
                 .isExactlyInstanceOf(ResourceNotFoundException.class);
         assertThat(u.getUsername()).isEqualTo("tia");
+        verify(reportRepository, never()).actionOpenForUser(any());
         verify(retiredRepository, never()).save(any());
         verifyNoInteractions(publisher);
     }
@@ -511,6 +516,7 @@ class AdminModerationServiceTest {
     @Test
     void resetUsername_ofSomeoneWithoutAName_retiresNothingButClosesTheReports() {
         lockedProfile(null, null);
+        newestOpenReport(null, null);
         when(reportRepository.actionOpenForUser(profileId)).thenReturn(1);
 
         service.resetUsername(adminId, profileId, "Rude");
@@ -518,6 +524,53 @@ class AdminModerationServiceTest {
         verify(retiredRepository, never()).save(any());
         verify(publisher).publishEvent(new ProfileActionedEvent(profileId, ProfileActionedEvent.Action.USERNAME_RESET,
                 null, "Rude", "tia@example.test", adminId));
+    }
+
+    @Test
+    void resetUsername_afterARename_alsoRetiresTheReportedNameWhenNobodyHoldsIt() {
+        User u = lockedProfile("tia.new", null);
+        newestOpenReport("tia.rude", null); // the name the reporter saw, since renamed away from
+        when(reportRepository.actionOpenForUser(profileId)).thenReturn(1);
+        when(userRepository.findByUsername("tia.rude")).thenReturn(Optional.empty());
+
+        service.resetUsername(adminId, profileId, "Rude");
+
+        assertThat(u.getUsername()).isNull();
+        ArgumentCaptor<RetiredUsername> retired = ArgumentCaptor.forClass(RetiredUsername.class);
+        verify(retiredRepository, times(2)).save(retired.capture());
+        assertThat(retired.getAllValues()).extracting(RetiredUsername::getUsername)
+                .containsExactlyInAnyOrder("tia.new", "tia.rude");
+        verify(publisher).publishEvent(new ProfileActionedEvent(profileId, ProfileActionedEvent.Action.USERNAME_RESET,
+                "tia.new", "Rude", "tia@example.test", adminId));
+    }
+
+    @Test
+    void resetUsername_afterARename_leavesTheReportedNameAloneWhenSomeoneElseHoldsIt() {
+        lockedProfile("tia.new", null);
+        newestOpenReport("tia.rude", null);
+        when(reportRepository.actionOpenForUser(profileId)).thenReturn(1);
+        when(userRepository.findByUsername("tia.rude")).thenReturn(Optional.of(
+                User.builder().id(commenterId).username("tia.rude").build()));
+
+        service.resetUsername(adminId, profileId, "Rude");
+
+        ArgumentCaptor<RetiredUsername> retired = ArgumentCaptor.forClass(RetiredUsername.class);
+        verify(retiredRepository).save(retired.capture());
+        assertThat(retired.getValue().getUsername()).isEqualTo("tia.new");
+    }
+
+    @Test
+    void resetUsername_afterARename_doesNotRetireAnAlreadyRetiredNameTwice() {
+        lockedProfile("tia.new", null);
+        newestOpenReport("tia.rude", null);
+        when(reportRepository.actionOpenForUser(profileId)).thenReturn(1);
+        when(retiredRepository.existsById("tia.rude")).thenReturn(true);
+
+        service.resetUsername(adminId, profileId, "Rude");
+
+        ArgumentCaptor<RetiredUsername> retired = ArgumentCaptor.forClass(RetiredUsername.class);
+        verify(retiredRepository).save(retired.capture());
+        assertThat(retired.getValue().getUsername()).isEqualTo("tia.new");
     }
 
     @Test
@@ -536,7 +589,8 @@ class AdminModerationServiceTest {
             return inv.getArgument(0);
         });
         when(retiredRepository.existsById(any())).thenAnswer(inv -> retiredNames.contains(inv.<String>getArgument(0)));
-        User reset = lockedProfile("tia.rude", null);
+        lockedProfile("tia.rude", null);
+        newestOpenReport("tia.rude", null);
         when(reportRepository.actionOpenForUser(profileId)).thenReturn(1);
 
         service.resetUsername(adminId, profileId, "Rude");
@@ -546,8 +600,7 @@ class AdminModerationServiceTest {
                 mock(Blocks.class), mock(BlockRepository.class), mock(FollowRepository.class));
         User someoneElse = User.builder().id(commenterId).firstName("Cy").lastName("C").email("c@example.test")
                 .username("cy").build();
-        when(userRepository.findById(commenterId)).thenReturn(Optional.of(someoneElse));
-        when(userRepository.findById(profileId)).thenReturn(Optional.of(reset));
+        when(userRepository.findForUpdateById(commenterId)).thenReturn(Optional.of(someoneElse));
         when(userRepository.findByUsername("tia.rude")).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> users.updateProfile(commenterId, new UserCreateDto("Cy", "C", "Tia.Rude")))

@@ -122,6 +122,9 @@ public class CommentService {
         // Row lock: a report hiding this comment must not be overwritten by the edit's write, or the reverse.
         RecipeComment comment = commentRepository.findForUpdateById(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
+        // Spec 4.5: no commenting on the content of someone in a block with you, and an edit is commenting. Before
+        // the interaction check, as in addToPost, so a post answers the 403 rather than the plain 404. Delete stays allowed.
+        requireNoBlockWithOwner(parents.ownerOf(comment), userId);
         parents.requireInteractable(comment, userId);
         if (!comment.getUser().getId().equals(userId)) {
             throw new ForbiddenOperationException("Only the author can edit a comment");
