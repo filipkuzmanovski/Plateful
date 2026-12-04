@@ -92,7 +92,7 @@ test('the More menu has Report and Block; blocking shows the stub and Unblock re
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText('Block @bob_smith?')).toBeInTheDocument();
   expect(
-    within(dialog).getByText("They won't be able to see your posts, comments or profile, and you won't see theirs. They won't be told."),
+    within(dialog).getByText("They won't be able to see your posts, comments or profile, and you won't see theirs. The exception is old comments on your own posts and recipes, which you can still delete. They won't be told."),
   ).toBeInTheDocument();
   await userEvent.click(within(dialog).getByRole('button', { name: 'Block' }));
   expect(await screen.findByText('You blocked @bob_smith.')).toBeInTheDocument();

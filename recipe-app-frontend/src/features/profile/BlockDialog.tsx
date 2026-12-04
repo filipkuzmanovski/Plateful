@@ -56,7 +56,7 @@ export function BlockDialog({ user, onBlocked }: { user: UserDisplay; onBlocked:
       <ConfirmDialog
         open={open}
         title={`Block ${label}?`}
-        description="They won't be able to see your posts, comments or profile, and you won't see theirs. They won't be told."
+        description="They won't be able to see your posts, comments or profile, and you won't see theirs. The exception is old comments on your own posts and recipes, which you can still delete. They won't be told."
         confirmLabel="Block"
         busy={blocking.isPending}
         onConfirm={() => blocking.mutate()}

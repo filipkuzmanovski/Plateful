@@ -6054,6 +6054,8 @@ What was built
   - Blocking: from a post menu, a profile or settings. A block removes
     follows both ways and hides posts, comments, ratings lists and the
     profile, in both directions. Recipes stay visible in browse and search.
+    Old comments from a blocked person on your own posts and recipes stay
+    visible to you, so you can delete them.
     Blocked people are not told. Settings has the list to unblock.
   - Profile reports: you can report a profile. Admins see "Profile" items in
     the Reports queue with Remove photo, Reset username and Dismiss.

@@ -213,7 +213,10 @@ ALTER TABLE retired_usernames ENABLE ROW LEVEL SECURITY;
   people in a block:
   - Feeds (main and Following): neither sees the other's posts.
   - `GET /api/posts/{id}` for the other's post answers 404.
-  - Comments: neither sees the other's comments, on any recipe or post.
+  - Comments: neither sees the other's comments, on any recipe or post,
+    with one exception: the owner of a recipe or post sees every comment on
+    it, so they can still delete old comments from someone in a block with
+    them (the user's call, 4 December 2026).
     Neither can comment on the other's recipes or posts: 403 with "You can't
     comment here."
   - Ratings: the rating list leaves out the other's ratings. The recipe's

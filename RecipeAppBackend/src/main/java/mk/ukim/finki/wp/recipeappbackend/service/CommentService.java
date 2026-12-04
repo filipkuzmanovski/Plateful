@@ -167,14 +167,17 @@ public class CommentService {
      * comments (+authors via @EntityGraph) in one, reaction summary GROUP BY
      * in one — never per-comment queries (see N+1 BUGFIX notes in the repos).
      * Admins get every comment; anyone else gets the shown ones plus their own hidden ones, minus those by
-     * people in a block with them (spec 4.5).
+     * people in a block with them (spec 4.5). The owner of the recipe or post is the exception to the block
+     * filter: they see every comment on their own content, so they can still delete old ones from people in a
+     * block with them.
      */
     @Transactional(readOnly = true)
     public Page<RecipeCommentDisplayDto> getForRecipe(UUID viewerId, UUID recipeId, Pageable pageable) {
-        requireVisibleRecipe(viewerId, recipeId);
+        Recipe recipe = requireVisibleRecipe(viewerId, recipeId);
         Page<RecipeComment> page = visibility.isAdmin(viewerId)
                 ? commentRepository.findByRecipeIdOrderByCreatedAtDesc(recipeId, pageable)
-                : commentRepository.findShownByRecipeId(recipeId, viewerId, blocks.viewerForQueries(viewerId), pageable);
+                : commentRepository.findShownByRecipeId(recipeId, viewerId,
+                        blockViewerFor(viewerId, recipe.getUser()), pageable);
 
         return withCounts(page);
     }
@@ -198,10 +201,11 @@ public class CommentService {
     /** Same as {@link #getForRecipe}, for a post's comments. */
     @Transactional(readOnly = true)
     public Page<RecipeCommentDisplayDto> getForPost(UUID viewerId, UUID postId, Pageable pageable) {
-        requireVisiblePost(viewerId, postId);
+        Post post = requireVisiblePost(viewerId, postId);
         Page<RecipeComment> page = visibility.isAdmin(viewerId)
                 ? commentRepository.findByPostIdOrderByCreatedAtDesc(postId, pageable)
-                : commentRepository.findShownByPostId(postId, viewerId, blocks.viewerForQueries(viewerId), pageable);
+                : commentRepository.findShownByPostId(postId, viewerId,
+                        blockViewerFor(viewerId, post.getUser()), pageable);
         return withCounts(page);
     }
 
@@ -224,15 +228,25 @@ public class CommentService {
                 .collect(Collectors.toMap(MyCommentReaction::commentId, MyCommentReaction::isLike));
     }
 
-    private void requireVisiblePost(UUID viewerId, UUID postId) {
+    private Post requireVisiblePost(UUID viewerId, UUID postId) {
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
         postVisibility.requireVisible(post, viewerId);
+        return post;
     }
 
-    private void requireVisibleRecipe(UUID viewerId, UUID recipeId) {
+    private Recipe requireVisibleRecipe(UUID viewerId, UUID recipeId) {
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipe", recipeId));
         visibility.requireVisible(recipe, viewerId);
+        return recipe;
+    }
+
+    /** Null (no block filter) when the viewer owns the content, so its owner sees every comment on it. */
+    private UUID blockViewerFor(UUID viewerId, User owner) {
+        if (viewerId != null && owner != null && owner.getId().equals(viewerId)) {
+            return null;
+        }
+        return blocks.viewerForQueries(viewerId);
     }
 }

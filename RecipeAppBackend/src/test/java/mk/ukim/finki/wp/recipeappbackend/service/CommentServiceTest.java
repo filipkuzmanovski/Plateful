@@ -488,6 +488,20 @@ class CommentServiceTest {
     }
 
     @Test
+    void commentLists_onTheViewersOwnContent_skipTheBlockFilter() {
+        Post own = post(null); // owned by recipeAuthorId, like recipe
+        when(commentRepository.findShownByRecipeId(any(), any(), any(), any())).thenReturn(Page.empty());
+        when(commentRepository.findShownByPostId(any(), any(), any(), any())).thenReturn(Page.empty());
+
+        commentService.getForRecipe(recipeAuthorId, recipe.getId(), page);
+        commentService.getForPost(recipeAuthorId, own.getId(), page);
+
+        // Owner sees every comment on their own content, so they can still delete those from people in a block.
+        verify(commentRepository).findShownByRecipeId(recipe.getId(), recipeAuthorId, null, page);
+        verify(commentRepository).findShownByPostId(own.getId(), recipeAuthorId, null, page);
+    }
+
+    @Test
     void reactionList_filterBlocksForTheViewer_butNotForAnAdmin() {
         when(reactionRepository.findShownByCommentId(any(), any(), any())).thenReturn(Page.empty());
 
