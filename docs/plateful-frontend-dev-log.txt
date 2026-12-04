@@ -6052,8 +6052,9 @@ What was built
     The feed has two tabs, For you and Following. Followers and Following
     lists are private to the owner, others see only the counts.
   - Blocking: from a post menu, a profile or settings. A block removes
-    follows both ways and hides posts, recipes and comments in both
-    directions. Blocked people are not told. Settings has the list to unblock.
+    follows both ways and hides posts, comments, ratings lists and the
+    profile, in both directions. Recipes stay visible in browse and search.
+    Blocked people are not told. Settings has the list to unblock.
   - Profile reports: you can report a profile. Admins see "Profile" items in
     the Reports queue with Remove photo, Reset username and Dismiss.
   - Needs-username gating: an account without a username is sent to "Pick a
