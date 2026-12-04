@@ -766,3 +766,36 @@ test('tabsAndFollowHaveNoEmoji', async () => {
   expect(screen.getByRole('button', { name: 'Follow' })).toBeInTheDocument();
   expectNoEmoji(container);
 });
+
+test('followThenLike_stillReloadsTheFollowingTab', async () => {
+  let following = false;
+  const cook = post(5, { authorId: 'u-7', authorUsername: 'ana' });
+  server.use(
+    http.get(`${BASE}/api/posts/feed`, ({ request }) => {
+      const url = new URL(request.url);
+      const items = url.searchParams.get('following') === 'true'
+        ? (following ? [{ ...cook, authorFollowedByMe: true }] : [])
+        : [cook];
+      return HttpResponse.json({ items, nextCursor: null, session: '2026-11-08T12:00:00Z' });
+    }),
+    http.get(`${BASE}/api/users/u-1`, () => HttpResponse.json({
+      id: 'u-1', username: 'jane_doe', avatarUrl: null, followerCount: 0, followingCount: following ? 1 : 0,
+      followedByMe: false, blockedByMe: false,
+    })),
+    http.put(`${BASE}/api/users/u-7/follow`, () => { following = true; return new HttpResponse(null, { status: 204 }); }),
+    http.put(`${BASE}/api/posts/p-5/like`, () => new HttpResponse(null, { status: 204 })),
+  );
+  const user = userEvent.setup();
+  renderApp('/feed?tab=following');
+  await user.click(await screen.findByRole('link', { name: 'Go to For you' }));
+  await user.click(await screen.findByRole('button', { name: 'Follow' }));
+  await screen.findByRole('button', { name: 'Following' });
+  await waitFor(() => expect(following).toBe(true));
+  // A like patches every feed query, the hidden Following one too; that must not cancel its reload.
+  await user.click(screen.getByRole('button', { name: 'Like post' }));
+  await screen.findByRole('button', { name: 'Unlike post' });
+
+  await user.click(screen.getByRole('link', { name: 'Following' }));
+  expect(await screen.findByText('Caption 5')).toBeInTheDocument();
+  expect(screen.queryByText('Follow cooks to see their posts here.')).not.toBeInTheDocument();
+});

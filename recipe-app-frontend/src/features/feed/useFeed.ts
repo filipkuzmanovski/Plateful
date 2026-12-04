@@ -55,30 +55,40 @@ export function useFeed(startPostId?: string, tab: FeedTab = 'for-you') {
   });
 }
 
+/**
+ * Rewrites the items of every cached feed list (both tabs, every start post). A cache write clears TanStack's
+ * "invalidated" mark, and the feed never goes stale on its own (staleTime Infinity), so a list that was marked to
+ * load fresh next time (e.g. the Following tab after a Follow) is marked again; nothing is refetched now.
+ */
+function updateFeeds(queryClient: QueryClient, items: (items: Post[]) => Post[]) {
+  const marked = queryClient
+    .getQueryCache()
+    .findAll({ queryKey: ['feed'] })
+    .filter((q) => q.state.isInvalidated)
+    .map((q) => q.queryKey);
+  queryClient.setQueriesData<InfiniteData<FeedResultPage>>({ queryKey: ['feed'] }, (data) =>
+    data && { ...data, pages: data.pages.map((page) => ({ ...page, items: items(page.items) })) },
+  );
+  for (const queryKey of marked) {
+    void queryClient.invalidateQueries({ queryKey, exact: true, refetchType: 'none' });
+  }
+}
+
 /** Changes one post wherever the feed (and the single-post cache) holds it, without refetching. */
 export function patchPost(queryClient: QueryClient, id: string, change: (post: Post) => Post) {
-  queryClient.setQueriesData<InfiniteData<FeedResultPage>>({ queryKey: ['feed'] }, (data) =>
-    data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.map((p) => (p.id === id ? change(p) : p)) })) },
-  );
+  updateFeeds(queryClient, (items) => items.map((p) => (p.id === id ? change(p) : p)));
   queryClient.setQueryData<Post>(['post', id], (post) => post && change(post));
 }
 
 /** Takes a post out of the feed, e.g. after its author deleted it. */
 export function removePostFromFeed(queryClient: QueryClient, id: string) {
-  queryClient.setQueriesData<InfiniteData<FeedResultPage>>({ queryKey: ['feed'] }, (data) =>
-    data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((p) => p.id !== id) })) },
-  );
+  updateFeeds(queryClient, (items) => items.filter((p) => p.id !== id));
   queryClient.removeQueries({ queryKey: ['post', id] });
 }
 
 /** Changes every loaded post by one author, in both tabs, without refetching (e.g. after following them). */
 export function patchAuthor(queryClient: QueryClient, authorId: string, change: (post: Post) => Post) {
-  queryClient.setQueriesData<InfiniteData<FeedResultPage>>({ queryKey: ['feed'] }, (data) =>
-    data && {
-      ...data,
-      pages: data.pages.map((page) => ({ ...page, items: page.items.map((p) => (p.authorId === authorId ? change(p) : p)) })),
-    },
-  );
+  updateFeeds(queryClient, (items) => items.map((p) => (p.authorId === authorId ? change(p) : p)));
 }
 
 /**
@@ -86,7 +96,5 @@ export function patchAuthor(queryClient: QueryClient, authorId: string, change: 
  * rather than refetched, so the viewer stays in place; later pages come from the server without them.
  */
 export function removeAuthorFromFeed(queryClient: QueryClient, authorId: string) {
-  queryClient.setQueriesData<InfiniteData<FeedResultPage>>({ queryKey: ['feed'] }, (data) =>
-    data && { ...data, pages: data.pages.map((page) => ({ ...page, items: page.items.filter((p) => p.authorId !== authorId) })) },
-  );
+  updateFeeds(queryClient, (items) => items.filter((p) => p.authorId !== authorId));
 }
