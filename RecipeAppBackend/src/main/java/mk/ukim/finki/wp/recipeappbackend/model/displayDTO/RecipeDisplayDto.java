@@ -4,6 +4,7 @@ package mk.ukim.finki.wp.recipeappbackend.model.displayDTO;
 
 import mk.ukim.finki.wp.recipeappbackend.model.InstructionStep;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -73,12 +74,13 @@ public record RecipeDisplayDto(
             long ratingCount,
             long commentCount,
             long likeCount,
-            RecipeVideoDto video
+            RecipeVideoDto video,
+            AvatarPaths avatarPaths
     ) {
         return new RecipeDisplayDto(
                 recipe.getId(),
                 recipe.getSource(),
-                recipe.getUser() != null ? UserDisplayDto.fromEntity(recipe.getUser()) : null, //can be null because it may be an imported recipe
+                recipe.getUser() != null ? UserDisplayDto.of(recipe.getUser(), avatarPaths) : null, //can be null because it may be an imported recipe
                 recipe.getTitle(),
                 recipe.getImage(),
                 photos,

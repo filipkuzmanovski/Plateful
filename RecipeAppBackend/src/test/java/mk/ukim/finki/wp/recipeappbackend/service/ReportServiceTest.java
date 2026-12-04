@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ReportException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.RecipeStatus;
@@ -15,6 +16,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.ContentReportRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
+import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -50,6 +52,8 @@ import static org.mockito.Mockito.when;
 
 /** Spec 3.3: the reporting rules, their order, the row lock and hiding at the third distinct reporter. */
 class ReportServiceTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private static final Instant NOW = Instant.parse("2026-11-07T12:00:00Z");
     private static final OffsetDateTime NOW_UTC = OffsetDateTime.ofInstant(NOW, ZoneOffset.UTC);
@@ -62,6 +66,8 @@ class ReportServiceTest {
     private RecipeRepository recipeRepository;
     private RecipeCommentRepository commentRepository;
     private PostRepository postRepository;
+    private UserRepository userRepository;
+    private Blocks blocks;
     private ReportService service;
 
     private Recipe recipe;
@@ -73,10 +79,12 @@ class ReportServiceTest {
         recipeRepository = mock(RecipeRepository.class);
         commentRepository = mock(RecipeCommentRepository.class);
         postRepository = mock(PostRepository.class);
-        service = new ReportService(reportRepository, recipeRepository, postRepository,
+        userRepository = mock(UserRepository.class);
+        blocks = mock(Blocks.class);
+        service = new ReportService(reportRepository, recipeRepository, postRepository, userRepository,
                 new CommentParents(commentRepository, recipeRepository, postRepository,
-                        mock(RecipeVisibility.class), mock(PostVisibility.class)),
-                Clock.fixed(NOW, ZoneOffset.UTC));
+                        mock(RecipeVisibility.class), mock(PostVisibility.class), mock(Blocks.class)),
+                usernameGuard, blocks, Clock.fixed(NOW, ZoneOffset.UTC));
 
         recipe = recipe(RecipeStatus.APPROVED, null);
         comment = comment(recipe, null);
@@ -113,11 +121,11 @@ class ReportServiceTest {
     }
 
     private static ReportCreateDto recipeReport(UUID recipeId) {
-        return new ReportCreateDto(recipeId, null, null, "spam", null);
+        return new ReportCreateDto(recipeId, null, null, null, "spam", null);
     }
 
     private static ReportCreateDto commentReport(UUID commentId) {
-        return new ReportCreateDto(null, commentId, null, "offensive", null);
+        return new ReportCreateDto(null, commentId, null, null, "offensive", null);
     }
 
     private static void assertReportError(Throwable thrown, HttpStatus status, String code) {
@@ -137,7 +145,7 @@ class ReportServiceTest {
 
     @Test
     void report_recipe_savesOpenReport() {
-        service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, "not_food", "  Not a recipe  "));
+        service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, null, "not_food", "  Not a recipe  "));
 
         ContentReport saved = savedReport();
         assertThat(saved.getReporterId()).isEqualTo(reporterId);
@@ -163,21 +171,21 @@ class ReportServiceTest {
     void report_eachOfTheFiveReasons_isAccepted() {
         for (String reason : List.of("spam", "offensive", "unsafe", "not_food", "other")) {
             Recipe r = recipe(RecipeStatus.APPROVED, null);
-            service.report(reporterId, new ReportCreateDto(r.getId(), null, null, reason, null));
+            service.report(reporterId, new ReportCreateDto(r.getId(), null, null, null, reason, null));
         }
         verify(reportRepository, times(5)).saveAndFlush(any());
     }
 
     @Test
     void report_blankNote_storedAsNull() {
-        service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, "spam", "   "));
+        service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, null, "spam", "   "));
 
         assertThat(savedReport().getNote()).isNull();
     }
 
     @Test
     void report_note500Chars_isAccepted() {
-        service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, "other", "x".repeat(500)));
+        service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, null, "other", "x".repeat(500)));
 
         assertThat(savedReport().getNote()).hasSize(500);
     }
@@ -187,9 +195,9 @@ class ReportServiceTest {
     @Test
     void report_bothIdsOrNeither_isInvalidReport400() {
         Throwable both = catchThrowable(() ->
-                service.report(reporterId, new ReportCreateDto(recipe.getId(), comment.getId(), null, "spam", null)));
+                service.report(reporterId, new ReportCreateDto(recipe.getId(), comment.getId(), null, null, "spam", null)));
         Throwable neither = catchThrowable(() ->
-                service.report(reporterId, new ReportCreateDto(null, null, null, "spam", null)));
+                service.report(reporterId, new ReportCreateDto(null, null, null, null, "spam", null)));
 
         assertReportError(both, HttpStatus.BAD_REQUEST, "invalid_report");
         assertReportError(neither, HttpStatus.BAD_REQUEST, "invalid_report");
@@ -200,7 +208,7 @@ class ReportServiceTest {
     void report_unknownReason_isInvalidReport400() {
         for (String reason : new String[] {"rude", "SPAM", "", null}) {
             Throwable thrown = catchThrowable(() ->
-                    service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, reason, null)));
+                    service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, null, reason, null)));
             assertReportError(thrown, HttpStatus.BAD_REQUEST, "invalid_report");
         }
         verifyNoInteractions(reportRepository, recipeRepository, commentRepository);
@@ -209,7 +217,7 @@ class ReportServiceTest {
     @Test
     void report_note501Chars_isInvalidReport400() {
         Throwable thrown = catchThrowable(() ->
-                service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, "spam", "x".repeat(501))));
+                service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, null, "spam", "x".repeat(501))));
 
         assertReportError(thrown, HttpStatus.BAD_REQUEST, "invalid_report");
         verifyNoInteractions(reportRepository, recipeRepository, commentRepository);
@@ -486,7 +494,7 @@ class ReportServiceTest {
         when(reportRepository.findReportedCommentIds(eq(reporterId), anyCollection()))
                 .thenReturn(List.of(comment.getId()));
 
-        MyReportsDto mine = service.mine(reporterId, recipe.getId(), null, List.of(comment.getId(), other));
+        MyReportsDto mine = service.mine(reporterId, recipe.getId(), null, null, List.of(comment.getId(), other));
 
         assertThat(mine.recipeIds()).containsExactly(recipe.getId());
         assertThat(mine.commentIds()).containsExactly(comment.getId());
@@ -494,7 +502,7 @@ class ReportServiceTest {
 
     @Test
     void mine_unreportedRecipe_isEmpty() {
-        MyReportsDto mine = service.mine(reporterId, recipe.getId(), null, null);
+        MyReportsDto mine = service.mine(reporterId, recipe.getId(), null, null, null);
 
         assertThat(mine.recipeIds()).isEmpty();
         assertThat(mine.commentIds()).isEmpty();
@@ -503,7 +511,7 @@ class ReportServiceTest {
 
     @Test
     void mine_nothingAsked_isEmptyWithoutQueries() {
-        MyReportsDto mine = service.mine(reporterId, null, null, List.of());
+        MyReportsDto mine = service.mine(reporterId, null, null, null, List.of());
 
         assertThat(mine.recipeIds()).isEmpty();
         assertThat(mine.commentIds()).isEmpty();
@@ -516,7 +524,7 @@ class ReportServiceTest {
         IntStream.range(0, 101).forEach(i -> ids.add(UUID.randomUUID()));
 
         Throwable thrown = catchThrowable(() ->
-                service.mine(reporterId, null, null, ids));
+                service.mine(reporterId, null, null, null, ids));
 
         assertReportError(thrown, HttpStatus.BAD_REQUEST, "invalid_report");
         verifyNoInteractions(reportRepository);
@@ -528,7 +536,7 @@ class ReportServiceTest {
         IntStream.range(0, 100).forEach(i -> ids.add(UUID.randomUUID()));
         when(reportRepository.findReportedCommentIds(eq(reporterId), anyCollection())).thenReturn(List.of());
 
-        assertThat(service.mine(reporterId, null, null, ids).commentIds()).isEmpty();
+        assertThat(service.mine(reporterId, null, null, null, ids).commentIds()).isEmpty();
         verify(reportRepository).findReportedCommentIds(eq(reporterId), any(Collection.class));
     }
 
@@ -555,7 +563,7 @@ class ReportServiceTest {
     }
 
     private static ReportCreateDto postReport(UUID postId) {
-        return new ReportCreateDto(null, null, postId, "spam", null);
+        return new ReportCreateDto(null, null, postId, null, "spam", null);
     }
 
     @Test
@@ -670,14 +678,55 @@ class ReportServiceTest {
         verify(reportRepository, never()).saveAndFlush(any());
     }
 
+    // ---- blocks (spec 4.5): the other person's post or comment is the plain 404 ----
+
+    @Test
+    void reportPost_byAuthorInABlock_is404() {
+        Post p = post(null);
+        when(blocks.between(reporterId, authorId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.report(reporterId, postReport(p.getId())))
+                .isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportComment_byAuthorInABlock_is404() {
+        when(blocks.between(reporterId, commenterId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.report(reporterId, commentReport(comment.getId())))
+                .isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportPostComment_onPostOfSomeoneInABlock_is404() {
+        RecipeComment c = postComment(post(null), null);
+        when(blocks.between(reporterId, authorId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.report(reporterId, commentReport(c.getId())))
+                .isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportRecipe_ofSomeoneInABlock_isStillAllowed() {
+        // recipes stay visible across a block (spec 4.5 non-goal), so they stay reportable
+        when(blocks.between(any(), any())).thenReturn(true);
+
+        service.report(reporterId, recipeReport(recipe.getId()));
+
+        assertThat(savedReport().getRecipeId()).isEqualTo(recipe.getId());
+    }
+
     @Test
     void twoTargets_isInvalidReport() {
         Post p = post(null);
 
         Throwable postAndRecipe = catchThrowable(() ->
-                service.report(reporterId, new ReportCreateDto(recipe.getId(), null, p.getId(), "spam", null)));
+                service.report(reporterId, new ReportCreateDto(recipe.getId(), null, p.getId(), null, "spam", null)));
         Throwable postAndComment = catchThrowable(() ->
-                service.report(reporterId, new ReportCreateDto(null, comment.getId(), p.getId(), "spam", null)));
+                service.report(reporterId, new ReportCreateDto(null, comment.getId(), p.getId(), null, "spam", null)));
 
         assertReportError(postAndRecipe, HttpStatus.BAD_REQUEST, "invalid_report");
         assertReportError(postAndComment, HttpStatus.BAD_REQUEST, "invalid_report");
@@ -689,10 +738,205 @@ class ReportServiceTest {
         Post p = post(null);
         when(reportRepository.existsByReporterIdAndPostId(reporterId, p.getId())).thenReturn(true);
 
-        MyReportsDto mine = service.mine(reporterId, null, p.getId(), null);
+        MyReportsDto mine = service.mine(reporterId, null, p.getId(), null, null);
 
         assertThat(mine.postIds()).containsExactly(p.getId());
         assertThat(mine.recipeIds()).isEmpty();
-        assertThat(service.mine(reporterId, null, UUID.randomUUID(), null).postIds()).isEmpty();
+        assertThat(service.mine(reporterId, null, UUID.randomUUID(), null, null).postIds()).isEmpty();
+    }
+
+    @Test
+    void userWithoutUsername_cannotReport() {
+        org.mockito.Mockito.doThrow(new mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException())
+                .when(usernameGuard).require(reporterId);
+        assertThatThrownBy(() -> service.report(reporterId, recipeReport(recipe.getId())))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+        verify(reportRepository, never()).save(any());
+    }
+
+    // ---- profile reports (spec 4.7) ----
+
+    private final UUID targetId = UUID.randomUUID();
+
+    private User target(String username, String avatarPath) {
+        User u = User.builder().id(targetId).firstName("Tia").lastName("Target").email("t@example.test")
+                .username(username).avatarPath(avatarPath).build();
+        when(userRepository.findForShareById(targetId)).thenReturn(Optional.of(u));
+        return u;
+    }
+
+    private static ReportCreateDto userReport(UUID userId) {
+        return new ReportCreateDto(null, null, null, userId, "offensive", "Rude photo");
+    }
+
+    @Test
+    void reportUser_savesASnapshotOfTheNameAndPhoto() {
+        target("tia.cooks", targetId + "/a.webp");
+
+        service.report(reporterId, userReport(targetId));
+
+        ContentReport saved = savedReport();
+        assertThat(saved.getReportedUserId()).isEqualTo(targetId);
+        assertThat(saved.getReportedUsername()).isEqualTo("tia.cooks");
+        assertThat(saved.getReportedAvatarPath()).isEqualTo(targetId + "/a.webp");
+        assertThat(saved.getReporterId()).isEqualTo(reporterId);
+        assertThat(saved.getReason()).isEqualTo(ReportReason.OFFENSIVE);
+        assertThat(saved.getNote()).isEqualTo("Rude photo");
+        assertThat(saved.getState()).isEqualTo(ContentReport.OPEN);
+        assertThat(saved.getRecipeId()).isNull();
+        assertThat(saved.getPostId()).isNull();
+        assertThat(saved.getCommentId()).isNull();
+    }
+
+    @Test
+    void reportUser_withoutPhotoOrName_snapshotsNulls() {
+        target(null, null);
+
+        service.report(reporterId, userReport(targetId));
+
+        assertThat(savedReport().getReportedUsername()).isNull();
+        assertThat(savedReport().getReportedAvatarPath()).isNull();
+    }
+
+    @Test
+    void reportUser_locksTheReportedPersonsRow() {
+        target("tia", null);
+
+        service.report(reporterId, userReport(targetId));
+
+        verify(userRepository).findForShareById(targetId);
+        verify(userRepository, never()).findById(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void reportUser_yourself_isInvalidReport400() {
+        Throwable thrown = catchThrowable(() -> service.report(reporterId, userReport(reporterId)));
+
+        assertReportError(thrown, HttpStatus.BAD_REQUEST, "invalid_report");
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportUser_unknown_is404() {
+        when(userRepository.findForShareById(targetId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.report(reporterId, userReport(targetId)))
+                .isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportUser_whoBlockedTheReporter_is404() {
+        target("tia", null);
+        when(blocks.blockedBy(reporterId, targetId)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.report(reporterId, userReport(targetId)))
+                .isExactlyInstanceOf(ResourceNotFoundException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportUser_theReporterBlocked_isStillAllowed() {
+        // the reporter blocked them: Blocks.between is true, but only the target's own block hides them
+        target("tia", null);
+        when(blocks.between(reporterId, targetId)).thenReturn(true);
+        when(blocks.blockedBy(reporterId, targetId)).thenReturn(false);
+
+        service.report(reporterId, userReport(targetId));
+
+        assertThat(savedReport().getReportedUserId()).isEqualTo(targetId);
+    }
+
+    @Test
+    void reportUser_withAnOpenReportBySamePerson_isAlreadyReported409() {
+        target("tia", null);
+        when(reportRepository.existsByReporterIdAndReportedUserIdAndState(reporterId, targetId, ContentReport.OPEN))
+                .thenReturn(true);
+
+        Throwable thrown = catchThrowable(() -> service.report(reporterId, userReport(targetId)));
+
+        assertReportError(thrown, HttpStatus.CONFLICT, "already_reported");
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportUser_afterTheEarlierReportWasActionedOrDismissed_isAllowed() {
+        // only an OPEN report blocks a new one; the repository is asked about the open state only
+        target("tia.new", null);
+        when(reportRepository.existsByReporterIdAndReportedUserIdAndState(reporterId, targetId, ContentReport.OPEN))
+                .thenReturn(false);
+
+        service.report(reporterId, userReport(targetId));
+
+        assertThat(savedReport().getReportedUsername()).isEqualTo("tia.new");
+        verify(reportRepository).existsByReporterIdAndReportedUserIdAndState(reporterId, targetId, ContentReport.OPEN);
+    }
+
+    @Test
+    void reportUser_raceOnTheOpenUniqueIndex_isAlreadyReported409() {
+        target("tia", null);
+        when(reportRepository.saveAndFlush(any(ContentReport.class))).thenThrow(new DataIntegrityViolationException(
+                "duplicate key value violates unique constraint \"content_reports_open_user_per_reporter\""));
+
+        Throwable thrown = catchThrowable(() -> service.report(reporterId, userReport(targetId)));
+
+        assertReportError(thrown, HttpStatus.CONFLICT, "already_reported");
+    }
+
+    @Test
+    void reportUser_dailyLimitApplies() {
+        target("tia", null);
+        when(reportRepository.countByReporterIdAndCreatedAtAfter(eq(reporterId), any())).thenReturn(20L);
+
+        Throwable thrown = catchThrowable(() -> service.report(reporterId, userReport(targetId)));
+
+        assertReportError(thrown, HttpStatus.TOO_MANY_REQUESTS, "report_limit");
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void reportUser_neverHidesAnything_evenWithManyReporters() {
+        target("tia", null);
+        when(reportRepository.countOpenDistinctReportersForRecipe(any())).thenReturn(10L);
+        when(reportRepository.countOpenDistinctReportersForPost(any())).thenReturn(10L);
+        when(reportRepository.countOpenDistinctReportersForComment(any())).thenReturn(10L);
+
+        service.report(reporterId, userReport(targetId));
+
+        verify(reportRepository, never()).countOpenDistinctReportersForRecipe(any());
+        verify(reportRepository, never()).countOpenDistinctReportersForPost(any());
+        verify(reportRepository, never()).countOpenDistinctReportersForComment(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void reportUser_plusAnotherTarget_isInvalidReport() {
+        Throwable thrown = catchThrowable(() ->
+                service.report(reporterId, new ReportCreateDto(recipe.getId(), null, null, targetId, "spam", null)));
+
+        assertReportError(thrown, HttpStatus.BAD_REQUEST, "invalid_report");
+        verifyNoInteractions(reportRepository);
+    }
+
+    @Test
+    void reportUser_withoutUsername_cannotReport() {
+        org.mockito.Mockito.doThrow(new mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException())
+                .when(usernameGuard).require(reporterId);
+
+        assertThatThrownBy(() -> service.report(reporterId, userReport(targetId)))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        verify(reportRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void mine_returnsTheUserOnlyWhileTheReportIsOpen() {
+        when(reportRepository.existsByReporterIdAndReportedUserIdAndState(reporterId, targetId, ContentReport.OPEN))
+                .thenReturn(true);
+
+        assertThat(service.mine(reporterId, null, null, targetId, null).userIds()).containsExactly(targetId);
+        assertThat(service.mine(reporterId, null, null, UUID.randomUUID(), null).userIds()).isEmpty();
+        assertThat(service.mine(reporterId, null, null, null, null).userIds()).isEmpty();
     }
 }

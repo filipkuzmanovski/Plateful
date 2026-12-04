@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.CuisineCatalog;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.InvalidCuisineException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
@@ -24,6 +25,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipePhotoPaths;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeIngredientRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipePhotoRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRatingRepository;
@@ -69,9 +71,12 @@ public class RecipeService {
     private final RecipePhotoRepository photoRepository;
     private final RecipePhotoPaths photoPaths;
     private final RecipeVideoPaths videoPaths;
+    private final AvatarPaths avatarPaths;
     private final RecipeVisibility visibility;
     private final RecipeLikeRepository likeRepository;
     private final NutritionEstimates estimates;
+    private final UsernameGuard usernameGuard;
+    private final Blocks blocks;
 
     public RecipeService(RecipeRepository recipeRepository,
                          RecipeIngredientRepository ingredientRepository,
@@ -82,9 +87,12 @@ public class RecipeService {
                          RecipePhotoRepository photoRepository,
                          RecipePhotoPaths photoPaths,
                          RecipeVideoPaths videoPaths,
+                         AvatarPaths avatarPaths,
                          RecipeVisibility visibility,
                          RecipeLikeRepository likeRepository,
-                         NutritionEstimates estimates) {
+                         NutritionEstimates estimates,
+                         UsernameGuard usernameGuard,
+                         Blocks blocks) {
         this.recipeRepository = recipeRepository;
         this.ingredientRepository = ingredientRepository;
         this.ratingRepository = ratingRepository;
@@ -94,9 +102,12 @@ public class RecipeService {
         this.photoRepository = photoRepository;
         this.photoPaths = photoPaths;
         this.videoPaths = videoPaths;
+        this.avatarPaths = avatarPaths;
         this.visibility = visibility;
         this.likeRepository = likeRepository;
         this.estimates = estimates;
+        this.usernameGuard = usernameGuard;
+        this.blocks = blocks;
     }
 
     /**
@@ -106,6 +117,7 @@ public class RecipeService {
      */
     @Transactional
     public RecipeDisplayDto create(UUID userId, RecipeCreateDto dto) {
+        usernameGuard.require(userId);
         User owner = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
 
@@ -185,10 +197,14 @@ public class RecipeService {
 
     /**
      * "Recipes by this user" — profile page, same batched assembly. The author and admins see every
-     * status, each with its review block; everyone else (viewerId may be null) sees approved only.
+     * status, each with its review block; everyone else (viewerId may be null) sees approved only. Across a
+     * block, either direction, the list is a 404 like the profile (spec 4.5; admins exempt).
      */
     @Transactional(readOnly = true)
     public Page<RecipeDisplayDto> getByAuthor(UUID authorId, UUID viewerId, Pageable pageable) {
+        if (blocks.between(viewerId, authorId)) {
+            throw new ResourceNotFoundException("User", authorId);
+        }
         boolean seesAll = authorId.equals(viewerId) || visibility.isAdmin(viewerId);
         if (!seesAll) {
             return toDisplayPage(recipeRepository.findByUserIdAndStatusAndHiddenAtIsNull(authorId, RecipeStatus.APPROVED, pageable));
@@ -204,6 +220,7 @@ public class RecipeService {
      */
     @Transactional
     public RecipeDisplayDto update(UUID userId, UUID recipeId, RecipeCreateDto dto) {
+        usernameGuard.require(userId);
         // Row lock, shared by edits, deletes, reports, dismissals and admin removal: they serialize per recipe, so
         // none overwrites another's columns (Recipe has no @Version, every column is written on flush).
         Recipe recipe = recipeRepository.findForReviewById(recipeId)
@@ -335,7 +352,8 @@ public class RecipeService {
                 ratingRepository.countByRecipeId(recipe.getId()),
                 commentRepository.countByRecipeId(recipe.getId()),
                 likeRepository.countByIdRecipeId(recipe.getId()),
-                videoPaths.toDisplay(recipe)
+                videoPaths.toDisplay(recipe),
+                avatarPaths
         ).withEstimate(estimates.forRecipe(recipe));
     }
 
@@ -442,7 +460,8 @@ public class RecipeService {
                     summary != null ? summary.ratingCount() : 0L,
                     commentCounts.getOrDefault(recipe.getId(), 0L),
                     likeCounts.getOrDefault(recipe.getId(), 0L),
-                    videoPaths.toDisplay(recipe)
+                    videoPaths.toDisplay(recipe),
+                    avatarPaths
             );
             return withReview ? dto.withReview(RecipeReviewDto.of(recipe)) : dto;
         });

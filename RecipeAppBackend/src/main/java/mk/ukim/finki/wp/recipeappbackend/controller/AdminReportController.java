@@ -54,4 +54,11 @@ public class AdminReportController {
     public void dismissComment(@PathVariable UUID id) {
         reportService.dismissComment(id);
     }
+
+    /** Closes a person's open profile reports; 404 when there are none. */
+    @PostMapping("/users/{id}/dismiss")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void dismissProfile(@PathVariable UUID id) {
+        reportService.dismissProfile(id);
+    }
 }

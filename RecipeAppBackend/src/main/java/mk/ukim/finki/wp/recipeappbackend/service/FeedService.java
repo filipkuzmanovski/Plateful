@@ -35,16 +35,18 @@ public class FeedService {
 
     private final PostRepository postRepository;
     private final PostService postService;
+    private final Blocks blocks;
     private final Clock clock;
 
     @Autowired
-    public FeedService(PostRepository postRepository, PostService postService) {
-        this(postRepository, postService, Clock.systemUTC());
+    public FeedService(PostRepository postRepository, PostService postService, Blocks blocks) {
+        this(postRepository, postService, blocks, Clock.systemUTC());
     }
 
-    FeedService(PostRepository postRepository, PostService postService, Clock clock) {
+    FeedService(PostRepository postRepository, PostService postService, Blocks blocks, Clock clock) {
         this.postRepository = postRepository;
         this.postService = postService;
+        this.blocks = blocks;
         this.clock = clock;
     }
 
@@ -52,14 +54,18 @@ public class FeedService {
      * {@code sessionOrNull} is absent on the first page: the session is then the server's now (microseconds, as
      * the database stores). Later pages echo back the value this method returned, so views recorded by the
      * server during the visit always fall at or after it, whatever the client clock says.
+     * {@code following} keeps only posts by people the viewer follows (spec 4.6); it needs a signed-in viewer, which
+     * the controller checks. The raw viewer id is used, so an admin who follows people gets a real Following feed.
      */
-    public FeedPageDto page(UUID viewerId, OffsetDateTime sessionOrNull, String cursor) {
+    public FeedPageDto page(UUID viewerId, OffsetDateTime sessionOrNull, String cursor, boolean following) {
         OffsetDateTime session = sessionOrNull != null ? sessionOrNull
                 : OffsetDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
         FeedCursor from = cursor == null || cursor.isBlank() ? null : FeedCursor.decode(cursor);
         // Signed out: a viewer with no views, so every post is unwatched and the order is newest first.
         UUID queryViewer = viewerId == null ? UUID.randomUUID() : viewerId;
-        List<FeedRow> rows = postRepository.feedPage(queryViewer, session,
+        // Posts by anyone in a block with the viewer are left out in the query, so pages stay full (spec 4.5).
+        // Signed out and admins: null, no filter.
+        List<FeedRow> rows = postRepository.feedPage(queryViewer, following ? viewerId : null, blocks.viewerForQueries(viewerId), session,
                 from != null,
                 from == null ? 0 : from.group(),
                 from == null ? EPOCH : from.createdAt(),

@@ -7,6 +7,7 @@ import { ApiError } from '@/api/client';
 import { deletePost, likePost, savePost, unlikePost, unsavePost, type Post } from '@/api/posts';
 import { useSignInGate } from '@/auth/useSignInGate';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { BlockDialog } from '@/features/profile/BlockDialog';
 import { ReportButton } from '@/features/reports/ReportButton';
 import { useMyReports } from '@/features/reports/useMyReports';
 import { patchPost, removePostFromFeed } from './useFeed';
@@ -62,7 +63,7 @@ function ReportEntry({ postId }: { postId: string }) {
 const menuItem =
   'flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-[15px] text-ink transition-colors hover:bg-tint';
 
-function MoreMenu({ post }: { post: Post }) {
+function MoreMenu({ post, onBlocked }: { post: Post; onBlocked: () => void }) {
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -113,7 +114,7 @@ function MoreMenu({ post }: { post: Post }) {
         <Ellipsis aria-hidden="true" className="size-6" strokeWidth={1.75} />
       </button>
       {open && (
-        <div className="absolute right-full bottom-0 z-20 mr-2 w-44 rounded-card border border-rule bg-surface p-1.5 shadow-float">
+        <div className="absolute right-full bottom-0 z-20 mr-2 w-56 rounded-card border border-rule bg-surface p-1.5 shadow-float">
           {post.mine ? (
             <>
               <Link to={`/posts/${post.id}/edit`} className={menuItem}>
@@ -126,7 +127,16 @@ function MoreMenu({ post }: { post: Post }) {
               </button>
             </>
           ) : (
-            <ReportEntry postId={post.id} />
+            <>
+              <ReportEntry postId={post.id} />
+              <BlockDialog
+                user={{ id: post.authorId, username: post.authorUsername, avatarUrl: post.authorAvatarUrl }}
+                onBlocked={() => {
+                  setOpen(false);
+                  onBlocked();
+                }}
+              />
+            </>
           )}
         </div>
       )}
@@ -166,8 +176,16 @@ function useFlip(
   });
 }
 
-/** The right-hand rail: like, comments, save, share, and the More menu. */
-export function FeedActions({ post, onOpenComments }: { post: Post; onOpenComments: () => void }) {
+/** The right-hand rail: like, comments, save, share, and the More menu (Block runs `onBlocked` once saved). */
+export function FeedActions({
+  post,
+  onOpenComments,
+  onBlocked,
+}: {
+  post: Post;
+  onOpenComments: () => void;
+  onBlocked: () => void;
+}) {
   const queryClient = useQueryClient();
   const { signedIn, goToSignIn } = useSignInGate();
 
@@ -217,7 +235,7 @@ export function FeedActions({ post, onOpenComments }: { post: Post; onOpenCommen
         onClick={gated(() => save.mutate(!post.savedByMe))}
       />
       <RailButton icon={Share2} label="Share post" onClick={() => void share()} />
-      {signedIn && <MoreMenu post={post} />}
+      {signedIn && <MoreMenu post={post} onBlocked={onBlocked} />}
     </div>
   );
 }

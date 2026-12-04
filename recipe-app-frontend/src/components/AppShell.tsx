@@ -1,3 +1,5 @@
+import { Avatar, PLACEHOLDER_NAME } from '@/features/profile/Avatar';
+import { userLabel } from '@/features/profile/UserBadge';
 import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
@@ -139,13 +141,8 @@ export default function AppShell() {
                     aria-expanded={menuOpen}
                     className="inline-flex min-h-10 items-center gap-2 rounded-full border border-rule bg-surface py-1 pr-1.5 pl-1 font-semibold text-ink transition-colors hover:border-ink-soft sm:pr-2.5"
                   >
-                    <span
-                      aria-hidden="true"
-                      className="flex size-7 items-center justify-center rounded-full bg-ink font-serif text-[13px] text-on-ink"
-                    >
-                      {profile.firstName.charAt(0).toUpperCase()}
-                    </span>
-                    <span className="sr-only sm:not-sr-only">{profile.firstName}</span>
+                    <Avatar url={profile.avatarUrl} name={profile.username ?? PLACEHOLDER_NAME} size="sm" tone="ink" decorative />
+                    <span className="sr-only sm:not-sr-only">{userLabel(profile)}</span>
                     <ChevronDown
                       aria-hidden="true"
                       className={`size-4 text-ink-soft transition-transform ${menuOpen ? 'rotate-180' : ''}`}
@@ -188,7 +185,7 @@ export default function AppShell() {
                     </div>
                   )}
                 </div>
-              ) : status === 'needs-profile' || status === 'needs-preferences' ? (
+              ) : status === 'needs-profile' || status === 'needs-username' || status === 'needs-preferences' ? (
                 <button
                   onClick={handleSignOut}
                   className={`${pillLink} ml-1 border border-field bg-surface text-ink hover:bg-tint`}
@@ -229,6 +226,8 @@ export default function AppShell() {
           <ErrorBoundary key={location.pathname}>
             {status === 'needs-profile' && location.pathname !== '/complete-profile' ? (
               <Navigate to="/complete-profile" replace />
+            ) : status === 'needs-username' && location.pathname !== '/choose-username' ? (
+              <Navigate to="/choose-username" state={{ from: location.pathname + location.search }} replace />
             ) : (
               <Outlet />
             )}

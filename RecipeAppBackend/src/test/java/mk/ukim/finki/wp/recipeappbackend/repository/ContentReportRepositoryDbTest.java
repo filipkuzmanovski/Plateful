@@ -304,4 +304,124 @@ class ContentReportRepositoryDbTest {
         assertThat(reports.findReportedCommentIds(reporterId, List.of(commentId, otherComment)))
                 .containsExactly(commentId);
     }
+
+    // ---- profile reports (V17, spec 4.7) ----
+
+    private void insertProfileReport(UUID reporter, UUID reported, String username, String avatarPath, String state,
+                                     OffsetDateTime at) {
+        jdbc.update("INSERT INTO content_reports (reporter_id, reported_user_id, reported_username, "
+                        + "reported_avatar_path, reason, state, created_at) VALUES (?, ?, ?, ?, 'offensive', ?, ?)",
+                reporter, reported, username, avatarPath, state, at);
+    }
+
+    @Test
+    void profile_entity_roundTripsTheSnapshot() {
+        ContentReport saved = reports.saveAndFlush(ContentReport.builder().reporterId(reporterId)
+                .reportedUserId(authorId).reportedUsername("snap.name").reportedAvatarPath(authorId + "/a.webp")
+                .reason(ReportReason.OFFENSIVE).build());
+
+        assertThat(jdbc.queryForObject("SELECT reported_username || '/' || reported_avatar_path || '/' || state "
+                + "FROM content_reports WHERE id = ?", String.class, saved.getId()))
+                .isEqualTo("snap.name/" + authorId + "/a.webp/open");
+    }
+
+    @Test
+    void profile_queue_hasAProfileRowOnReportedUserId_withOpenReportsOnly() {
+        OffsetDateTime now = OffsetDateTime.now();
+        UUID twoReports = newUser("Twice");
+        UUID closedOnly = newUser("Closed");
+        insertProfileReport(newUser("A"), twoReports, "twice", null, "open", now.minusHours(2));
+        insertProfileReport(newUser("B"), twoReports, "twice", null, "open", now.minusHours(1));
+        insertProfileReport(newUser("C"), closedOnly, null, null, "actioned", now.minusHours(3));
+        insertProfileReport(newUser("D"), closedOnly, null, null, "dismissed", now.minusHours(3));
+        insertAt(newUser("E"), recipeId, null, now.minusHours(5));
+
+        var mine = List.of(twoReports, closedOnly, recipeId);
+        var rows = reports.findQueue(org.springframework.data.domain.PageRequest.of(0, 1000)).getContent().stream()
+                .filter(r -> mine.contains(r.getId())).toList();
+
+        assertThat(rows).extracting(ContentReportRepository.QueueRow::getId).containsExactly(twoReports, recipeId);
+        assertThat(rows).extracting(ContentReportRepository.QueueRow::getKind).containsExactly("profile", "recipe");
+        assertThat(rows.get(0).getOpenCount()).isEqualTo(2);
+    }
+
+    @Test
+    void profile_count_countsReportedPeopleOnce() {
+        long before = reports.countReportedItems();
+        UUID reported = newUser("Counted");
+        insertProfileReport(newUser("A"), reported, null, null, "open", OffsetDateTime.now());
+        insertProfileReport(newUser("B"), reported, null, null, "open", OffsetDateTime.now());
+        insertProfileReport(newUser("C"), newUser("Closed"), null, null, "actioned", OffsetDateTime.now());
+
+        assertThat(reports.countReportedItems()).isEqualTo(before + 1);
+    }
+
+    @Test
+    void profile_findOpenForUsers_isOldestFirst_andNewestOpenIsTheLatest() {
+        OffsetDateTime now = OffsetDateTime.now();
+        UUID reported = newUser("Photo");
+        insertProfileReport(newUser("A"), reported, "p", reported + "/old.webp", "open", now.minusHours(3));
+        insertProfileReport(newUser("B"), reported, "p", reported + "/new.webp", "open", now.minusHours(1));
+        insertProfileReport(newUser("C"), reported, "p", reported + "/newest-closed.webp", "dismissed", now);
+
+        var open = reports.findOpenForUsers(List.of(reported));
+
+        assertThat(open).extracting(ContentReport::getReportedAvatarPath)
+                .containsExactly(reported + "/old.webp", reported + "/new.webp");
+        assertThat(reports.findFirstByReportedUserIdAndStateOrderByCreatedAtDescIdDesc(reported, ContentReport.OPEN))
+                .map(ContentReport::getReportedAvatarPath).contains(reported + "/new.webp");
+    }
+
+    @Test
+    void profile_actionAndDismiss_closeOnlyOpenReports() {
+        UUID reported = newUser("Acted");
+        insertProfileReport(newUser("A"), reported, null, null, "open", OffsetDateTime.now());
+        insertProfileReport(newUser("B"), reported, null, null, "open", OffsetDateTime.now());
+        insertProfileReport(newUser("C"), reported, null, null, "dismissed", OffsetDateTime.now());
+
+        assertThat(reports.actionOpenForUser(reported)).isEqualTo(2);
+        assertThat(reports.actionOpenForUser(reported)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM content_reports WHERE reported_user_id = ? "
+                + "AND state = 'actioned'", Integer.class, reported)).isEqualTo(2);
+
+        insertProfileReport(newUser("D"), reported, null, null, "open", OffsetDateTime.now());
+        assertThat(reports.dismissOpenForUser(reported)).isEqualTo(1);
+        assertThat(reports.dismissOpenForUser(reported)).isZero();
+    }
+
+    @Test
+    void profile_openReportExists_onlyWhileOpen() {
+        UUID reported = newUser("Open");
+        insertProfileReport(reporterId, reported, null, null, "actioned", OffsetDateTime.now());
+
+        assertThat(reports.existsByReporterIdAndReportedUserIdAndState(reporterId, reported, ContentReport.OPEN))
+                .isFalse();
+
+        insertProfileReport(reporterId, reported, null, null, "open", OffsetDateTime.now());
+        assertThat(reports.existsByReporterIdAndReportedUserIdAndState(reporterId, reported, ContentReport.OPEN))
+                .isTrue();
+    }
+
+    @Test
+    void profile_reReportAfterClose_isAllowed_butASecondOpenOneIsRefused() {
+        UUID reported = newUser("Again");
+        insertProfileReport(reporterId, reported, null, null, "actioned", OffsetDateTime.now());
+        insertProfileReport(reporterId, reported, null, null, "dismissed", OffsetDateTime.now());
+        insertProfileReport(reporterId, reported, null, null, "open", OffsetDateTime.now());
+
+        // ReportService maps exactly this index name to already_reported
+        assertThatThrownBy(() -> insertProfileReport(reporterId, reported, null, null, "open", OffsetDateTime.now()))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("content_reports_open_user_per_reporter");
+    }
+
+    @Test
+    void profile_deletingTheReportedPerson_deletesTheirReports() {
+        UUID reported = newUser("Gone");
+        insertProfileReport(reporterId, reported, null, null, "open", OffsetDateTime.now());
+
+        jdbc.update("DELETE FROM users WHERE id = ?", reported);
+
+        assertThat(countFor("reported_user_id", reported)).isZero();
+    }
 }

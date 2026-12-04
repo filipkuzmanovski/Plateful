@@ -5,6 +5,7 @@ import { getCookbooks } from '@/api/cookbooks';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button, SectionHeading, Spinner } from '@/components/ui';
 import { useLikedIds } from '@/features/likes/useLikedIds';
+import { userLabel } from '@/features/profile/UserBadge';
 import { MAX_COOKBOOKS, MIN_RECIPES } from './constants';
 import { CoverThumb } from './CoverThumb';
 import { LikedRecipesList } from './LikedRecipesList';
@@ -25,7 +26,7 @@ export function CookbooksPanel() {
     refetchOnMount: 'always',
   });
 
-  const ownerName = `${profile?.firstName ?? ''} ${profile?.lastName ?? ''}`.trim();
+  const ownerName = profile ? userLabel(profile) : '';
   const books = cookbooks.data ?? [];
   const atCap = books.length >= MAX_COOKBOOKS;
   const tooFewLikes = ids.length < MIN_RECIPES;

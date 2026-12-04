@@ -9,6 +9,7 @@ import LoginPage from '@/features/auth/LoginPage';
 import SignupPage from '@/features/auth/SignupPage';
 import VerifyTwoFactorPage from '@/features/auth/VerifyTwoFactorPage';
 import CompleteProfilePage from '@/features/profile/CompleteProfilePage';
+import ChooseUsernamePage from '@/features/profile/ChooseUsernamePage';
 import PreferencesSetupPage from '@/features/preferences/PreferencesSetupPage';
 import BrowsePage from '@/features/browse/BrowsePage';
 import RecipeDetailPage from '@/features/recipe/RecipeDetailPage';
@@ -21,6 +22,7 @@ import FeedPage from '@/features/feed/FeedPage';
 import CookbookPage from '@/features/cookbooks/CookbookPage';
 import NewCookbookPage from '@/features/cookbooks/NewCookbookPage';
 import MyProfilePage from '@/features/profile/MyProfilePage';
+import FollowListPage from '@/features/profile/FollowListPage';
 import PublicProfilePage from '@/features/profile/PublicProfilePage';
 import AboutPage from '@/features/content/AboutPage';
 import PrivacyPage from '@/features/content/PrivacyPage';
@@ -45,9 +47,12 @@ export default function AppRoutes() {
         <Route path="/cookbooks/new" element={<ProtectedRoute key="cookbook-new"><NewCookbookPage /></ProtectedRoute>} />
         <Route path="/cookbooks/:id" element={<ProtectedRoute key="cookbook"><CookbookPage /></ProtectedRoute>} />
         <Route path="/me" element={<ProtectedRoute><MyProfilePage /></ProtectedRoute>} />
+        <Route path="/me/followers" element={<ProtectedRoute key="followers"><FollowListPage kind="followers" /></ProtectedRoute>} />
+        <Route path="/me/following" element={<ProtectedRoute key="following"><FollowListPage kind="following" /></ProtectedRoute>} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/complete-profile" element={<ProtectedRoute><CompleteProfilePage /></ProtectedRoute>} />
+        <Route path="/choose-username" element={<ProtectedRoute><ChooseUsernamePage /></ProtectedRoute>} />
         <Route path="/preferences/setup" element={<ProtectedRoute><PreferencesSetupPage /></ProtectedRoute>} />
         {/* Deliberately not wrapped in ProtectedRoute: the page handles every auth status itself. */}
         <Route path="/verify-2fa" element={<VerifyTwoFactorPage />} />

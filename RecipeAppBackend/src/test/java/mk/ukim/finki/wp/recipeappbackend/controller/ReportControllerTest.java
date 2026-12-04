@@ -72,7 +72,7 @@ class ReportControllerTest {
                         .contentType(MediaType.APPLICATION_JSON).content(RECIPE_BODY))
                 .andExpect(status().isNoContent());
 
-        verify(reportService).report(USER_ID, new ReportCreateDto(RECIPE_ID, null, null, "spam", "Advert"));
+        verify(reportService).report(USER_ID, new ReportCreateDto(RECIPE_ID, null, null, null, "spam", "Advert"));
     }
 
     @Test
@@ -82,7 +82,7 @@ class ReportControllerTest {
                         .content("{\"commentId\":\"" + COMMENT_ID + "\",\"reason\":\"offensive\"}"))
                 .andExpect(status().isNoContent());
 
-        verify(reportService).report(USER_ID, new ReportCreateDto(null, COMMENT_ID, null, "offensive", null));
+        verify(reportService).report(USER_ID, new ReportCreateDto(null, COMMENT_ID, null, null, "offensive", null));
     }
 
     @Test
@@ -158,8 +158,8 @@ class ReportControllerTest {
 
     @Test
     void mine_returnsTheShape() throws Exception {
-        when(reportService.mine(USER_ID, RECIPE_ID, null, List.of(COMMENT_ID, COMMENT_ID_2)))
-                .thenReturn(new MyReportsDto(List.of(RECIPE_ID), List.of(COMMENT_ID), List.of()));
+        when(reportService.mine(USER_ID, RECIPE_ID, null, null, List.of(COMMENT_ID, COMMENT_ID_2)))
+                .thenReturn(new MyReportsDto(List.of(RECIPE_ID), List.of(COMMENT_ID), List.of(), List.of()));
 
         mockMvc.perform(get("/api/reports/mine").with(authed())
                         .param("recipeId", RECIPE_ID.toString())
@@ -173,8 +173,8 @@ class ReportControllerTest {
 
     @Test
     void mine_acceptsRepeatedCommentIds() throws Exception {
-        when(reportService.mine(eq(USER_ID), isNull(), isNull(), eq(List.of(COMMENT_ID, COMMENT_ID_2))))
-                .thenReturn(new MyReportsDto(List.of(), List.of(), List.of()));
+        when(reportService.mine(eq(USER_ID), isNull(), isNull(), isNull(), eq(List.of(COMMENT_ID, COMMENT_ID_2))))
+                .thenReturn(new MyReportsDto(List.of(), List.of(), List.of(), List.of()));
 
         mockMvc.perform(get("/api/reports/mine").with(authed())
                         .param("commentIds", COMMENT_ID.toString())
@@ -186,7 +186,7 @@ class ReportControllerTest {
 
     @Test
     void mine_tooManyCommentIds_is400() throws Exception {
-        when(reportService.mine(any(), any(), any(), any())).thenThrow(ReportException.invalid("At most 100 comments."));
+        when(reportService.mine(any(), any(), any(), any(), any())).thenThrow(ReportException.invalid("At most 100 comments."));
 
         mockMvc.perform(get("/api/reports/mine").with(authed()).param("commentIds", COMMENT_ID.toString()))
                 .andExpect(status().isBadRequest())
@@ -197,7 +197,7 @@ class ReportControllerTest {
     void mine_isAllowedAtAal1EvenWithAFactor() throws Exception {
         // the MFA filter guards writes only
         when(mfaFactorLookup.hasVerifiedFactor(USER_ID)).thenReturn(true);
-        when(reportService.mine(any(), any(), any(), any())).thenReturn(new MyReportsDto(List.of(), List.of(), List.of()));
+        when(reportService.mine(any(), any(), any(), any(), any())).thenReturn(new MyReportsDto(List.of(), List.of(), List.of(), List.of()));
 
         mockMvc.perform(get("/api/reports/mine").with(authed()).param("recipeId", RECIPE_ID.toString()))
                 .andExpect(status().isOk());
@@ -206,11 +206,35 @@ class ReportControllerTest {
     @Test
     void mine_passesPostIdAndReturnsPostIds() throws Exception {
         UUID postId = UUID.randomUUID();
-        when(reportService.mine(eq(USER_ID), isNull(), eq(postId), isNull()))
-                .thenReturn(new MyReportsDto(List.of(), List.of(), List.of(postId)));
+        when(reportService.mine(eq(USER_ID), isNull(), eq(postId), isNull(), isNull()))
+                .thenReturn(new MyReportsDto(List.of(), List.of(), List.of(postId), List.of()));
 
         mockMvc.perform(get("/api/reports/mine").with(authed()).param("postId", postId.toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.postIds[0]").value(postId.toString()));
+    }
+
+    // ---- profile reports (spec 4.7) ----
+
+    @Test
+    void report_user_passesTheUserId() throws Exception {
+        UUID target = UUID.randomUUID();
+        mockMvc.perform(post("/api/reports").with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"userId\":\"" + target + "\",\"reason\":\"offensive\",\"note\":\"Photo\"}"))
+                .andExpect(status().isNoContent());
+
+        verify(reportService).report(USER_ID, new ReportCreateDto(null, null, null, target, "offensive", "Photo"));
+    }
+
+    @Test
+    void mine_passesUserIdAndReturnsUserIds() throws Exception {
+        UUID target = UUID.randomUUID();
+        when(reportService.mine(eq(USER_ID), isNull(), isNull(), eq(target), isNull()))
+                .thenReturn(new MyReportsDto(List.of(), List.of(), List.of(), List.of(target)));
+
+        mockMvc.perform(get("/api/reports/mine").with(authed()).param("userId", target.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userIds[0]").value(target.toString()));
     }
 }

@@ -33,8 +33,26 @@ public interface CommentReactionRepository extends JpaRepository<CommentReaction
     // Backs the "who reacted" list
     // BUGFIX (review issue #6, N+1): DTO mapping calls getUser() per row —
     // JOIN-fetch the user with the page instead of one SELECT per reaction.
+    // A non-null :blockViewer leaves out reactions by anyone in a block with that person, either direction
+    // (spec 4.5). A null :blockViewer (admins, anonymous) filters nothing: every comparison in the subquery is
+    // unknown, so NOT EXISTS holds.
     @EntityGraph(attributePaths = "user")
-    Page<CommentReaction> findByCommentId(UUID commentId, Pageable pageable);
+    @Query(value = """
+            SELECT r FROM CommentReaction r
+            WHERE r.comment.id = :commentId
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = r.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = r.user.id))
+            """, countQuery = """
+            SELECT COUNT(r) FROM CommentReaction r
+            WHERE r.comment.id = :commentId
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = r.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = r.user.id))
+            """)
+    Page<CommentReaction> findShownByCommentId(@Param("commentId") UUID commentId,
+                                               @Param("blockViewer") UUID blockViewer,
+                                               Pageable pageable);
 
     // Still useful for reads (e.g. "did I already react, and how?"), but no
     // longer the write path — see upsertReaction() below.

@@ -2,6 +2,7 @@ package mk.ukim.finki.wp.recipeappbackend.controller;
 
 import mk.ukim.finki.wp.recipeappbackend.config.SecurityConfig;
 import mk.ukim.finki.wp.recipeappbackend.security.MfaFactorLookup;
+import mk.ukim.finki.wp.recipeappbackend.exception.CommentBlockedException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.RecipeHiddenException;
 import mk.ukim.finki.wp.recipeappbackend.exception.RecipeNotApprovedException;
@@ -64,7 +65,7 @@ class CommentControllerTest {
 
     private static RecipeCommentDisplayDto sampleComment(String body) {
         return new RecipeCommentDisplayDto(COMMENT_ID,
-                new UserDisplayDto(USER_ID, "Jane", "Doe"), body, 0, 0, null, false);
+                new UserDisplayDto(USER_ID, "jane", null), body, 0, 0, null, false);
     }
 
     @Test
@@ -109,6 +110,19 @@ class CommentControllerTest {
                         .content("{\"body\":\"Tasty!\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("recipe_not_approved"));
+    }
+
+    @Test
+    void commentAcrossABlockIs403CommentBlocked() throws Exception {
+        when(commentService.add(eq(USER_ID), eq(RECIPE_ID), any())).thenThrow(new CommentBlockedException());
+
+        mockMvc.perform(post("/api/recipes/" + RECIPE_ID + "/comments")
+                        .with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"body\":\"Tasty!\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("comment_blocked"))
+                .andExpect(jsonPath("$.detail").value("You can't comment here."));
     }
 
     @Test

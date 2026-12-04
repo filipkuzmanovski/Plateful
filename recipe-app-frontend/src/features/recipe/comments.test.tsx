@@ -1,3 +1,4 @@
+import type { UserDisplay } from '@/lib/types';
 import { http, HttpResponse } from 'msw';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -20,7 +21,7 @@ vi.mock('@/auth/supabaseClient', () => ({
   },
 }));
 
-const otherUser = { id: 'u-2', firstName: 'Bob', lastName: 'Smith' };
+const otherUser: UserDisplay = { id: 'u-2', username: 'bob_smith', avatarUrl: null };
 
 function stubPage({
   comments = [commentFixture()],
@@ -157,4 +158,14 @@ test('a failed reaction shows the server error in a toast', async () => {
   renderApp('/recipes/r-1');
   await userEvent.click(await screen.findByRole('button', { name: /^like comment$/i }));
   expect(await screen.findByText('Comment with id c-1 not found')).toBeInTheDocument();
+});
+
+test('recipe credit and comments show usernames and never a real name', async () => {
+  const withNames = { ...otherUser, firstName: 'Realfirst', lastName: 'Reallast' };
+  stubPage({ recipeUser: otherUser, comments: [commentFixture({ id: 'c-9', user: withNames, body: 'Nice one' })] });
+  renderApp('/recipes/r-1');
+  expect(await screen.findByRole('link', { name: 'by @bob_smith' })).toHaveAttribute('href', '/users/u-2');
+  expect(await screen.findByText('Nice one')).toBeInTheDocument();
+  expect(screen.getAllByText('@bob_smith').length).toBeGreaterThan(0);
+  expect(document.body.textContent).not.toMatch(/Realfirst|Reallast/);
 });

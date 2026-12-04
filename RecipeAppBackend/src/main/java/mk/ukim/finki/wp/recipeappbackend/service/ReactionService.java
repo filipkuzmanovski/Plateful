@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.CommentReactionCreateDto;
@@ -7,6 +8,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.CommentReactionDisplay
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -28,15 +30,24 @@ public class ReactionService {
     private final RecipeCommentRepository commentRepository;
     private final RecipeVisibility visibility;
     private final CommentParents parents;
+    private final AvatarPaths avatarPaths;
+    private final UsernameGuard usernameGuard;
+    private final Blocks blocks;
 
     public ReactionService(CommentReactionRepository reactionRepository,
                            RecipeCommentRepository commentRepository,
                            RecipeVisibility visibility,
-                           CommentParents parents) {
+                           CommentParents parents,
+                           AvatarPaths avatarPaths,
+                           UsernameGuard usernameGuard,
+                           Blocks blocks) {
         this.reactionRepository = reactionRepository;
         this.commentRepository = commentRepository;
         this.visibility = visibility;
         this.parents = parents;
+        this.avatarPaths = avatarPaths;
+        this.usernameGuard = usernameGuard;
+        this.blocks = blocks;
     }
 
     /**
@@ -46,6 +57,7 @@ public class ReactionService {
      */
     @Transactional
     public void react(UUID userId, UUID commentId, CommentReactionCreateDto dto) {
+        usernameGuard.require(userId);
         RecipeComment comment = findComment(commentId);
         parents.requireInteractable(comment, userId);
         if (comment.getHiddenAt() != null) {
@@ -61,7 +73,10 @@ public class ReactionService {
         reactionRepository.deleteByCommentIdAndUserId(commentId, userId);
     }
 
-    /** "Who reacted" list — reactor JOIN-fetched via @EntityGraph, no N+1. */
+    /**
+     * "Who reacted" list — reactor JOIN-fetched via @EntityGraph, no N+1. Reactions by people in a block with
+     * the viewer are left out (spec 4.5; admins and anonymous viewers see all).
+     */
     @Transactional(readOnly = true)
     public Page<CommentReactionDisplayDto> getForComment(UUID viewerId, UUID commentId, Pageable pageable) {
         RecipeComment comment = findComment(commentId);
@@ -69,8 +84,8 @@ public class ReactionService {
         if (comment.getHiddenAt() != null && !isCommentAuthor(comment, viewerId) && !visibility.isAdmin(viewerId)) {
             throw new ResourceNotFoundException("Comment", commentId);
         }
-        return reactionRepository.findByCommentId(commentId, pageable)
-                .map(CommentReactionDisplayDto::fromEntity);
+        return reactionRepository.findShownByCommentId(commentId, blocks.viewerForQueries(viewerId), pageable)
+                .map(reaction -> CommentReactionDisplayDto.fromEntity(reaction, avatarPaths));
     }
 
     private static boolean isCommentAuthor(RecipeComment comment, UUID viewerId) {

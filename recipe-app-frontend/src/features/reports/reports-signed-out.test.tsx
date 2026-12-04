@@ -20,7 +20,7 @@ test('signed-out visitors see no Report buttons and never ask for /mine', async 
   let asked = false;
   server.use(
     http.get(`${BASE}/api/recipes/r-1`, () =>
-      HttpResponse.json(recipeFixture({ user: { id: 'u-2', firstName: 'Bob', lastName: 'Smith' } })),
+      HttpResponse.json(recipeFixture({ user: { id: 'u-2', username: 'bob_smith', avatarUrl: null } })),
     ),
     http.get(`${BASE}/api/recipes/r-1/comments`, () => HttpResponse.json(pageOf([commentFixture()]))),
     http.get(`${BASE}/api/reports/mine`, () => {

@@ -138,8 +138,8 @@ describe('profile tabs', () => {
     expect(await screen.findByRole('tab', { name: 'My recipes' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByText('My Own Pie')).toBeInTheDocument();
     expect(screen.getByRole('tabpanel')).toHaveAccessibleName('My recipes');
-    // The profile form and two-factor settings stay above the tabs.
-    expect(screen.getByLabelText(/first name/i)).toBeInTheDocument();
+    // The Edit profile button and two-factor settings stay above the tabs.
+    expect(screen.getByRole('button', { name: 'Edit profile' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Two-factor authentication' })).toBeInTheDocument();
     // Saved recipes are only fetched once the Saved tab is opened.
     expect(state.listCalls).toBe(0);
@@ -431,7 +431,7 @@ describe('profile tabs', () => {
 
     mocks.session = { access_token: 't', user: { id: 'u-2', email: 'bob@example.com' } };
     server.use(
-      http.get(`${BASE}/api/users/me`, () => HttpResponse.json({ id: 'u-2', firstName: 'Bob', lastName: 'Smith', isAdmin: false, rejectedCount: 0, hasPreferences: true })),
+      http.get(`${BASE}/api/users/me`, () => HttpResponse.json({ id: 'u-2', firstName: 'Bob', lastName: 'Smith', username: 'bob_smith', avatarUrl: null, isAdmin: false, rejectedCount: 0, hasPreferences: true })),
       http.get(`${BASE}/api/users/u-2/recipes`, () => HttpResponse.json(pageOf([]))),
     );
     fakeSavedServer([recipeFixture({ id: 'b-1', title: 'Account B Salad' })]);
@@ -445,7 +445,7 @@ describe('profile tabs', () => {
     signedIn();
     fakeSavedServer([soup]);
     server.use(
-      http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json({ id: 'u-2', firstName: 'Bob', lastName: 'Smith' })),
+      http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json({ id: 'u-2', username: 'bob_smith', avatarUrl: null })),
       http.get(`${BASE}/api/users/u-2/recipes`, () =>
         HttpResponse.json(pageOf([recipeFixture({ id: 'b-1', title: 'Bob Burgers' })])),
       ),

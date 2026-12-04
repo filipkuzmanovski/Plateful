@@ -1,5 +1,7 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
+import mk.ukim.finki.wp.recipeappbackend.exception.CommentBlockedException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeCommentCreateDto;
@@ -17,6 +19,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,6 +50,9 @@ public class CommentService {
     private final RecipeVisibility visibility;
     private final PostVisibility postVisibility;
     private final CommentParents parents;
+    private final AvatarPaths avatarPaths;
+    private final UsernameGuard usernameGuard;
+    private final Blocks blocks;
 
     public CommentService(RecipeCommentRepository commentRepository,
                           CommentReactionRepository reactionRepository,
@@ -55,7 +61,10 @@ public class CommentService {
                           UserRepository userRepository,
                           RecipeVisibility visibility,
                           PostVisibility postVisibility,
-                          CommentParents parents) {
+                          CommentParents parents,
+                          AvatarPaths avatarPaths,
+                          UsernameGuard usernameGuard,
+                          Blocks blocks) {
         this.commentRepository = commentRepository;
         this.reactionRepository = reactionRepository;
         this.recipeRepository = recipeRepository;
@@ -64,36 +73,58 @@ public class CommentService {
         this.visibility = visibility;
         this.postVisibility = postVisibility;
         this.parents = parents;
+        this.avatarPaths = avatarPaths;
+        this.usernameGuard = usernameGuard;
+        this.blocks = blocks;
     }
 
     @Transactional
     public RecipeCommentDisplayDto add(UUID userId, UUID recipeId, RecipeCommentCreateDto dto) {
+        usernameGuard.require(userId);
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipe", recipeId));
+        requireNoBlockWithOwner(recipe.getUser(), userId);
         visibility.requireApprovedForInteraction(recipe, userId);
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         RecipeComment saved = commentRepository.save(dto.toEntity(recipe, author));
-        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0); // brand new: no reactions yet
+        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0, avatarPaths); // brand new: no reactions yet
     }
 
     @Transactional
     public RecipeCommentDisplayDto addToPost(UUID userId, UUID postId, RecipeCommentCreateDto dto) {
+        usernameGuard.require(userId);
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
+        // Before the live check: that check also refuses a block, as the plain 404, and the spec wants the 403.
+        requireNoBlockWithOwner(post.getUser(), userId);
         postVisibility.requireLiveForInteraction(post, userId);
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         RecipeComment saved = commentRepository.save(dto.toEntity(post, author));
-        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0);
+        return RecipeCommentDisplayDto.fromEntity(saved, 0, 0, avatarPaths);
+    }
+
+    /**
+     * Spec 4.5: nobody comments on the recipe or post of someone in a block with them (403 comment_blocked).
+     * Admins are exempt ({@link Blocks#between}); an imported recipe has no owner, so it never blocks.
+     */
+    private void requireNoBlockWithOwner(User owner, UUID commenterId) {
+        if (owner != null && blocks.between(commenterId, owner.getId())) {
+            throw new CommentBlockedException();
+        }
     }
 
     /** Author-only. */
     @Transactional
     public RecipeCommentDisplayDto edit(UUID userId, UUID commentId, RecipeCommentCreateDto dto) {
+        usernameGuard.require(userId);
         // Row lock: a report hiding this comment must not be overwritten by the edit's write, or the reverse.
         RecipeComment comment = commentRepository.findForUpdateById(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
+        // Spec 4.5: no commenting on the content of someone in a block with you, and an edit is commenting. Before
+        // the interaction check, as in addToPost, so a post answers the 403 rather than the plain 404. Delete stays allowed.
+        requireNoBlockWithOwner(parents.ownerOf(comment), userId);
         parents.requireInteractable(comment, userId);
         if (!comment.getUser().getId().equals(userId)) {
             throw new ForbiddenOperationException("Only the author can edit a comment");
@@ -105,7 +136,8 @@ public class CommentService {
         RecipeComment savedComment=commentRepository.save(comment);
         return RecipeCommentDisplayDto.fromEntity(savedComment,
                 reactionRepository.countLikesByCommentId(commentId),
-                reactionRepository.countDislikesByCommentId(commentId));
+                reactionRepository.countDislikesByCommentId(commentId),
+                avatarPaths);
     }
 
     /**
@@ -117,7 +149,7 @@ public class CommentService {
     public void delete(UUID userId, UUID commentId) {
         RecipeComment comment = commentRepository.findById(commentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Comment", commentId));
-        parents.requireInteractable(comment, userId);
+        parents.requireDeletable(comment, userId);
 
         boolean isAuthor = comment.getUser().getId().equals(userId);
         User owner = parents.ownerOf(comment);
@@ -134,14 +166,18 @@ public class CommentService {
      * Paged comments with like/dislike counts. Fixed query count per page:
      * comments (+authors via @EntityGraph) in one, reaction summary GROUP BY
      * in one — never per-comment queries (see N+1 BUGFIX notes in the repos).
-     * Admins get every comment; anyone else gets the shown ones plus their own hidden ones.
+     * Admins get every comment; anyone else gets the shown ones plus their own hidden ones, minus those by
+     * people in a block with them (spec 4.5). The owner of the recipe or post is the exception to the block
+     * filter: they see every comment on their own content, so they can still delete old ones from people in a
+     * block with them.
      */
     @Transactional(readOnly = true)
     public Page<RecipeCommentDisplayDto> getForRecipe(UUID viewerId, UUID recipeId, Pageable pageable) {
-        requireVisibleRecipe(viewerId, recipeId);
+        Recipe recipe = requireVisibleRecipe(viewerId, recipeId);
         Page<RecipeComment> page = visibility.isAdmin(viewerId)
                 ? commentRepository.findByRecipeIdOrderByCreatedAtDesc(recipeId, pageable)
-                : commentRepository.findShownByRecipeId(recipeId, viewerId, pageable);
+                : commentRepository.findShownByRecipeId(recipeId, viewerId,
+                        blockViewerFor(viewerId, recipe.getUser()), pageable);
 
         return withCounts(page);
     }
@@ -157,17 +193,19 @@ public class CommentService {
             // absent from GROUP BY result = zero reactions
             return RecipeCommentDisplayDto.fromEntity(comment,
                     s != null ? s.likeCount() : 0L,
-                    s != null ? s.dislikeCount() : 0L);
+                    s != null ? s.dislikeCount() : 0L,
+                    avatarPaths);
         });
     }
 
     /** Same as {@link #getForRecipe}, for a post's comments. */
     @Transactional(readOnly = true)
     public Page<RecipeCommentDisplayDto> getForPost(UUID viewerId, UUID postId, Pageable pageable) {
-        requireVisiblePost(viewerId, postId);
+        Post post = requireVisiblePost(viewerId, postId);
         Page<RecipeComment> page = visibility.isAdmin(viewerId)
                 ? commentRepository.findByPostIdOrderByCreatedAtDesc(postId, pageable)
-                : commentRepository.findShownByPostId(postId, viewerId, pageable);
+                : commentRepository.findShownByPostId(postId, viewerId,
+                        blockViewerFor(viewerId, post.getUser()), pageable);
         return withCounts(page);
     }
 
@@ -190,15 +228,25 @@ public class CommentService {
                 .collect(Collectors.toMap(MyCommentReaction::commentId, MyCommentReaction::isLike));
     }
 
-    private void requireVisiblePost(UUID viewerId, UUID postId) {
+    private Post requireVisiblePost(UUID viewerId, UUID postId) {
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
         postVisibility.requireVisible(post, viewerId);
+        return post;
     }
 
-    private void requireVisibleRecipe(UUID viewerId, UUID recipeId) {
+    private Recipe requireVisibleRecipe(UUID viewerId, UUID recipeId) {
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipe", recipeId));
         visibility.requireVisible(recipe, viewerId);
+        return recipe;
+    }
+
+    /** Null (no block filter) when the viewer owns the content, so its owner sees every comment on it. */
+    private UUID blockViewerFor(UUID viewerId, User owner) {
+        if (viewerId != null && owner != null && owner.getId().equals(viewerId)) {
+            return null;
+        }
+        return blocks.viewerForQueries(viewerId);
     }
 }

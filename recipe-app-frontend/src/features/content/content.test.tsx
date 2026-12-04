@@ -164,8 +164,20 @@ describe('Privacy Policy', () => {
     expect(groq).toContain('estimates the calories of AI recipes and of uploaded recipes');
   });
 
-  test('the policy date was bumped for video posts', () => {
-    expect(SITE.legalLastUpdated).toBe('8 November 2026');
+  test('the policy date was bumped for follows, profiles and blocking', () => {
+    expect(SITE.legalLastUpdated).toBe('4 December 2026');
+  });
+
+  test('says what is public and what is private about profiles, follows and blocking', async () => {
+    renderApp('/privacy');
+    await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' });
+    const section = document.getElementById('profiles-follows-blocking')!;
+    expect(section).not.toBeNull();
+    expect(section).toHaveTextContent('Your username, your profile photo and your follower and following counts are public');
+    expect(section).toHaveTextContent('only you and admins can see your real name');
+    expect(section).toHaveTextContent('Who you follow and who follows you is visible only to you');
+    expect(section).toHaveTextContent('Blocking is private');
+    expect(section).toHaveTextContent('deleted from Supabase Storage when you remove or replace it');
   });
 
   test('has a Posts part saying what is stored, watched posts and re-encoding', async () => {
@@ -245,7 +257,7 @@ describe('Privacy Policy', () => {
     await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' });
     const main = screen.getByRole('main');
     expect(main).toHaveTextContent('recipes, photos and videos, ratings, comments, likes and dislikes');
-    expect(main).toHaveTextContent('Recipes, photos and videos, ratings, comments and your display name are visible');
+    expect(main).toHaveTextContent('Recipes, photos and videos, ratings, comments and your username are visible');
     expect(main).toHaveTextContent('authentication and photo and video storage');
   });
 

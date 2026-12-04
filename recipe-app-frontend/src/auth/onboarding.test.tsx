@@ -76,7 +76,7 @@ describe('needs-preferences onboarding', () => {
   it('does not redirect a user who has saved preferences', async () => {
     signedIn(true);
     renderAt('/');
-    expect(await screen.findByRole('button', { name: /Jane/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /@jane_doe/ })).toBeInTheDocument();
     expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/);
   });
 });

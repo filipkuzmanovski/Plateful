@@ -27,19 +27,30 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
     Page<RecipeComment> findByRecipeIdOrderByCreatedAtDesc(UUID recipeId, Pageable pageable);
 
     // The same list for anyone but an admin: a hidden comment is left out unless the viewer wrote it.
-    // A null viewer (anonymous) matches no author, so it sees shown comments only.
+    // A null viewer (anonymous) matches no author, so it sees shown comments only. A non-null :blockViewer leaves
+    // out comments whose AUTHOR is in a block with that person, either direction (spec 4.5); the count query
+    // has the same condition so totalElements matches. A null :blockViewer (admins, anonymous) makes every
+    // comparison in the subquery unknown, so NOT EXISTS holds and nothing is filtered (and no bare
+    // ":blockViewer IS NULL" is needed, whose type Postgres could not infer from a null bind).
     @EntityGraph(attributePaths = "user")
     @Query(value = """
             SELECT c FROM RecipeComment c
             WHERE c.recipe.id = :recipeId AND (c.hiddenAt IS NULL OR c.user.id = :viewerId)
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = c.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = c.user.id))
             ORDER BY c.createdAt DESC
             """,
             countQuery = """
             SELECT COUNT(c) FROM RecipeComment c
             WHERE c.recipe.id = :recipeId AND (c.hiddenAt IS NULL OR c.user.id = :viewerId)
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = c.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = c.user.id))
             """)
     Page<RecipeComment> findShownByRecipeId(@Param("recipeId") UUID recipeId,
                                             @Param("viewerId") UUID viewerId,
+                                            @Param("blockViewer") UUID blockViewer,
                                             Pageable pageable);
 
     // Post comments, same two lists as for recipes.
@@ -50,14 +61,21 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
     @Query(value = """
             SELECT c FROM RecipeComment c
             WHERE c.post.id = :postId AND (c.hiddenAt IS NULL OR c.user.id = :viewerId)
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = c.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = c.user.id))
             ORDER BY c.createdAt DESC
             """,
             countQuery = """
             SELECT COUNT(c) FROM RecipeComment c
             WHERE c.post.id = :postId AND (c.hiddenAt IS NULL OR c.user.id = :viewerId)
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = c.user.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = c.user.id))
             """)
     Page<RecipeComment> findShownByPostId(@Param("postId") UUID postId,
                                           @Param("viewerId") UUID viewerId,
+                                          @Param("blockViewer") UUID blockViewer,
                                           Pageable pageable);
 
     // Row lock for writes that must not race each other on one comment: reports (hiding), edits and,

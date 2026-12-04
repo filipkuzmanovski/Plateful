@@ -2,10 +2,15 @@ package mk.ukim.finki.wp.recipeappbackend.controller;
 
 import mk.ukim.finki.wp.recipeappbackend.config.SecurityConfig;
 import mk.ukim.finki.wp.recipeappbackend.security.MfaFactorLookup;
+import mk.ukim.finki.wp.recipeappbackend.exception.InvalidUsernameException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
-import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserDisplayDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
+import mk.ukim.finki.wp.recipeappbackend.exception.InvalidAvatarException;
+import mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException;
+import mk.ukim.finki.wp.recipeappbackend.service.AvatarService;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeService;
 import mk.ukim.finki.wp.recipeappbackend.service.UserService;
 import org.junit.jupiter.api.Test;
@@ -28,6 +33,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -46,6 +52,8 @@ class UserControllerTest {
     @MockitoBean
     RecipeService recipeService;
     @MockitoBean
+    AvatarService avatarService;
+    @MockitoBean
     JwtDecoder jwtDecoder; // satisfies SecurityConfig's resource-server wiring
     @MockitoBean
     MfaFactorLookup mfaFactorLookup; // SecurityConfig's MFA filter; the default false keeps these tests unaffected
@@ -59,18 +67,18 @@ class UserControllerTest {
     @Test
     void postMe_passesJwtIdentityToService() throws Exception {
         when(userService.getOrCreate(eq(USER_ID), eq("jane@example.com"), any()))
-                .thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", false, 0, false));
+                .thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", "jane", null, false, 0, false));
 
         mockMvc.perform(post("/api/users/me")
                         .with(authed())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"firstName\":\"Jane\",\"lastName\":\"Doe\"}"))
+                        .content("{\"firstName\":\"Jane\",\"lastName\":\"Doe\",\"username\":\"jane\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(USER_ID.toString()))
                 .andExpect(jsonPath("$.firstName").value("Jane"));
 
         // identity came from the JWT, names from the body — the core contract
-        verify(userService).getOrCreate(USER_ID, "jane@example.com", new UserCreateDto("Jane", "Doe"));
+        verify(userService).getOrCreate(USER_ID, "jane@example.com", new UserCreateDto("Jane", "Doe", "jane"));
     }
 
     @Test
@@ -108,20 +116,21 @@ class UserControllerTest {
 
     @Test
     void putMe_updatesNames() throws Exception {
-        when(userService.updateNames(USER_ID, "Janet", "Doe"))
-                .thenReturn(new MyProfileDto(USER_ID, "Janet", "Doe", false, 0, false));
+        when(userService.updateProfile(eq(USER_ID), any()))
+                .thenReturn(new MyProfileDto(USER_ID, "Janet", "Doe", "janet", null, false, 0, false));
 
         mockMvc.perform(put("/api/users/me")
                         .with(authed())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"firstName\":\"Janet\",\"lastName\":\"Doe\"}"))
+                        .content("{\"firstName\":\"Janet\",\"lastName\":\"Doe\",\"username\":\"janet\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.firstName").value("Janet"));
+                .andExpect(jsonPath("$.firstName").value("Janet"))
+                .andExpect(jsonPath("$.username").value("janet"));
     }
 
     @Test
     void myProfileIncludesIsAdminAndRejectedCount() throws Exception {
-        when(userService.myProfile(USER_ID)).thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", false, 0, false));
+        when(userService.myProfile(USER_ID)).thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", "jane", null, false, 0, false));
 
         mockMvc.perform(get("/api/users/me").with(authed()))
                 .andExpect(status().isOk())
@@ -133,7 +142,7 @@ class UserControllerTest {
 
     @Test
     void myProfileIncludesHasPreferences() throws Exception {
-        when(userService.myProfile(USER_ID)).thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", false, 0, true));
+        when(userService.myProfile(USER_ID)).thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", "jane", null, false, 0, true));
 
         mockMvc.perform(get("/api/users/me").with(authed()))
                 .andExpect(status().isOk())
@@ -142,7 +151,7 @@ class UserControllerTest {
 
     @Test
     void myProfileReportsNoPreferencesYet() throws Exception {
-        when(userService.myProfile(USER_ID)).thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", false, 0, false));
+        when(userService.myProfile(USER_ID)).thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", "jane", null, false, 0, false));
 
         mockMvc.perform(get("/api/users/me").with(authed()))
                 .andExpect(status().isOk())
@@ -151,8 +160,8 @@ class UserControllerTest {
 
     @Test
     void updateMyProfileIgnoresIsAdmin() throws Exception {
-        when(userService.updateNames(USER_ID, "Janet", "Doe"))
-                .thenReturn(new MyProfileDto(USER_ID, "Janet", "Doe", false, 0, false));
+        when(userService.updateProfile(eq(USER_ID), any()))
+                .thenReturn(new MyProfileDto(USER_ID, "Janet", "Doe", "janet", null, false, 0, false));
 
         mockMvc.perform(put("/api/users/me")
                         .with(authed())
@@ -161,19 +170,50 @@ class UserControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.isAdmin").value(false));
 
-        // the flag in the body never reaches the service: its only inputs are the id and the two names
-        verify(userService).updateNames(USER_ID, "Janet", "Doe");
+        // the flag in the body never reaches the service: its only inputs are the id and the DTO
+        verify(userService).updateProfile(USER_ID, new UserCreateDto("Janet", "Doe", null));
         verifyNoMoreInteractions(userService);
+    }
+
+    @Test
+    void usernameAvailable_withoutToken_is401() throws Exception {
+        mockMvc.perform(get("/api/users/username-available").param("username", "x"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void usernameAvailable_authenticated_returnsAvailabilityAndReason() throws Exception {
+        when(userService.checkAvailable("ana")).thenReturn(new UsernameAvailabilityDto(false, "taken"));
+
+        mockMvc.perform(get("/api/users/username-available").param("username", "ana").with(authed()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.reason").value("taken"));
+    }
+
+    @Test
+    void putMe_invalidUsername_is400WithCodeAndReason() throws Exception {
+        when(userService.updateProfile(eq(USER_ID), any())).thenThrow(new InvalidUsernameException("taken"));
+
+        mockMvc.perform(put("/api/users/me")
+                        .with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"firstName\":\"Janet\",\"lastName\":\"Doe\",\"username\":\"ana\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_username"))
+                .andExpect(jsonPath("$.reason").value("taken"))
+                .andExpect(jsonPath("$.detail").value("That username is taken."));
     }
 
     @Test
     void getPublicProfile_anonymous_is200() throws Exception {
         UUID otherId = UUID.randomUUID();
-        when(userService.getById(otherId)).thenReturn(new UserDisplayDto(otherId, "Bob", "Smith"));
+        when(userService.getById(any(), eq(otherId))).thenReturn(new ProfileDto(otherId, "bob", null, 0, 0, false, false));
 
         mockMvc.perform(get("/api/users/" + otherId))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.firstName").value("Bob"));
+                .andExpect(jsonPath("$.username").value("bob"))
+                .andExpect(jsonPath("$.firstName").doesNotExist());
     }
 
     @Test
@@ -195,5 +235,57 @@ class UserControllerTest {
                 .andExpect(status().isOk());
 
         verify(recipeService).getByAuthor(eq(otherId), eq(USER_ID), any());
+    }
+
+    @Test
+    void putAvatar_passesPathAndReturnsProfile() throws Exception {
+        when(avatarService.set(USER_ID, "p/a.webp"))
+                .thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", "jane", "https://x/avatars/p/a.webp", false, 0, false));
+
+        mockMvc.perform(put("/api/users/me/avatar").with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"path\":\"p/a.webp\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").value("https://x/avatars/p/a.webp"));
+    }
+
+    @Test
+    void putAvatar_invalid_is400WithCode() throws Exception {
+        when(avatarService.set(eq(USER_ID), any())).thenThrow(new InvalidAvatarException("Pick a photo you uploaded."));
+
+        mockMvc.perform(put("/api/users/me/avatar").with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"path\":\"nope\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("invalid_avatar"));
+    }
+
+    @Test
+    void putAvatar_noUsername_is403WithCode() throws Exception {
+        when(avatarService.set(eq(USER_ID), any())).thenThrow(new UsernameRequiredException());
+
+        mockMvc.perform(put("/api/users/me/avatar").with(authed())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"path\":\"p/a.webp\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("username_required"))
+                .andExpect(jsonPath("$.detail").value("Pick a username first."));
+    }
+
+    @Test
+    void deleteAvatar_returnsProfile() throws Exception {
+        when(avatarService.remove(USER_ID))
+                .thenReturn(new MyProfileDto(USER_ID, "Jane", "Doe", "jane", null, false, 0, false));
+
+        mockMvc.perform(delete("/api/users/me/avatar").with(authed()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.avatarUrl").doesNotExist());
+    }
+
+    @Test
+    void avatarEndpoints_withoutToken_are401() throws Exception {
+        mockMvc.perform(put("/api/users/me/avatar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"path\":\"p/a.webp\"}")).andExpect(status().isUnauthorized());
+        mockMvc.perform(delete("/api/users/me/avatar")).andExpect(status().isUnauthorized());
     }
 }

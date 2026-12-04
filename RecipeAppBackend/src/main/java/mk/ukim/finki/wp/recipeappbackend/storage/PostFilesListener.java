@@ -21,6 +21,6 @@ public class PostFilesListener {
     @Async
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onPostFilesDeleted(PostFilesDeletedEvent event) {
-        deleter.delete(List.of(event.videoPath(), event.posterPath()));
+        deleter.delete("recipe-videos", List.of(event.videoPath(), event.posterPath()));
     }
 }

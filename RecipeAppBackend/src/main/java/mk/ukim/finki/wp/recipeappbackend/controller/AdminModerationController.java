@@ -13,7 +13,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-/** Admin removal of recipes, posts and comments. AdminGuardInterceptor (see WebConfig) guards every route under /api/admin. */
+/**
+ * Admin removal of recipes, posts and comments, and the profile actions Remove photo and Reset username (spec 4.7).
+ * Every body is {@code {reason}}, emailed to the person. AdminGuardInterceptor (see WebConfig) guards every route under /api/admin. */
 @RestController
 @RequestMapping("/api/admin")
 public class AdminModerationController {
@@ -40,5 +42,17 @@ public class AdminModerationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void removeComment(@CurrentUserId UUID adminId, @PathVariable UUID id, @RequestBody RemovalDto body) {
         moderationService.removeComment(adminId, id, body.reason());
+    }
+
+    @PostMapping("/users/{id}/remove-photo")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removePhoto(@CurrentUserId UUID adminId, @PathVariable UUID id, @RequestBody RemovalDto body) {
+        moderationService.removeAvatar(adminId, id, body.reason());
+    }
+
+    @PostMapping("/users/{id}/reset-username")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetUsername(@CurrentUserId UUID adminId, @PathVariable UUID id, @RequestBody RemovalDto body) {
+        moderationService.resetUsername(adminId, id, body.reason());
     }
 }

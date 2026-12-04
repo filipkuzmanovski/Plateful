@@ -176,13 +176,13 @@ class LiveRecipeQueriesDbTest {
                 + "VALUES (?, ?, ?, 'Hidden', ?, ?)", hiddenComment, live, commenterId, Y2099_02, Y2099_02);
         PageRequest page = PageRequest.of(0, 10);
 
-        assertThat(commentRepository.findShownByRecipeId(live, strangerId, page).getContent())
+        assertThat(commentRepository.findShownByRecipeId(live, strangerId, strangerId, page).getContent())
                 .extracting(RecipeComment::getId).containsExactly(shownComment);
-        assertThat(commentRepository.findShownByRecipeId(live, null, page).getContent())
+        assertThat(commentRepository.findShownByRecipeId(live, null, null, page).getContent())
                 .extracting(RecipeComment::getId).containsExactly(shownComment);
-        assertThat(commentRepository.findShownByRecipeId(live, commenterId, page).getContent())
+        assertThat(commentRepository.findShownByRecipeId(live, commenterId, commenterId, page).getContent())
                 .extracting(RecipeComment::getId).containsExactly(hiddenComment, shownComment);
-        assertThat(commentRepository.findShownByRecipeId(live, strangerId, page).getTotalElements()).isEqualTo(1);
+        assertThat(commentRepository.findShownByRecipeId(live, strangerId, strangerId, page).getTotalElements()).isEqualTo(1);
         // the admin list keeps everything
         assertThat(commentRepository.findByRecipeIdOrderByCreatedAtDesc(live, page).getContent())
                 .extracting(RecipeComment::getId).containsExactly(hiddenComment, shownComment);

@@ -54,4 +54,14 @@ class ContentReportNativeAliasTest {
                 .contains("AS \"openCount\"");
         assertThat(q.countQuery()).contains("count(DISTINCT post_id)");
     }
+
+    @Test
+    void queueQuery_hasAProfileBranch_andTheCountCoversProfiles() throws Exception {
+        Query q = ContentReportRepository.class.getMethod("findQueue", Pageable.class)
+                .getAnnotation(Query.class);
+
+        assertThat(q.value()).contains("CAST('profile' AS text) AS kind")
+                .contains("reported_user_id IS NOT NULL GROUP BY reported_user_id");
+        assertThat(q.countQuery()).contains("count(DISTINCT reported_user_id)");
+    }
 }

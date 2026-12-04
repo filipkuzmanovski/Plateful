@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Signed-in people report recipes, comments and posts (spec 3.3). Everything under /api/reports needs a signed-in
+ * Signed-in people report recipes, comments, posts and profiles (spec 3.3, follows 4.7). Everything under /api/reports needs a signed-in
  * caller (SecurityConfig), and the MFA filter guards the POST like every other write. The reporter comes from
  * the JWT only, never the body.
  */
@@ -45,7 +45,8 @@ public class ReportController {
     public MyReportsDto mine(@CurrentUserId UUID reporterId,
                              @RequestParam(required = false) UUID recipeId,
                              @RequestParam(required = false) UUID postId,
+                             @RequestParam(required = false) UUID userId,
                              @RequestParam(required = false) List<UUID> commentIds) {
-        return reportService.mine(reporterId, recipeId, postId, commentIds);
+        return reportService.mine(reporterId, recipeId, postId, userId, commentIds);
     }
 }

@@ -2,6 +2,7 @@ package mk.ukim.finki.wp.recipeappbackend.mail;
 
 import mk.ukim.finki.wp.recipeappbackend.service.CommentRemovedEvent;
 import mk.ukim.finki.wp.recipeappbackend.service.PostRemovedEvent;
+import mk.ukim.finki.wp.recipeappbackend.service.ProfileActionedEvent;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeRemovedEvent;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -69,6 +70,23 @@ public class RemovalEmailListener {
             sender.send(event.authorEmail(), email.subject(), email.body());
         } catch (Exception e) {
             log.warn("Could not send the removal email for post {}", event.postId(), e);
+        }
+    }
+
+    /** Remove photo or Reset username after a profile report. */
+    @Async
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onProfileActioned(ProfileActionedEvent event) {
+        try {
+            if (skip(event.email(), event.userId(), event.adminId())) {
+                return;
+            }
+            ReviewEmails.Email email = event.action() == ProfileActionedEvent.Action.PHOTO_REMOVED
+                    ? RemovalEmails.photoRemoved(event.reason())
+                    : RemovalEmails.usernameReset(event.oldUsername(), event.reason());
+            sender.send(event.email(), email.subject(), email.body());
+        } catch (Exception e) {
+            log.warn("Could not send the profile action email for user {}", event.userId(), e);
         }
     }
 

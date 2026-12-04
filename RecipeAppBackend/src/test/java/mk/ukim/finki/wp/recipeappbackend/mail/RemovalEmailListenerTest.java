@@ -6,6 +6,7 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import mk.ukim.finki.wp.recipeappbackend.service.CommentRemovedEvent;
 import mk.ukim.finki.wp.recipeappbackend.service.PostRemovedEvent;
+import mk.ukim.finki.wp.recipeappbackend.service.ProfileActionedEvent;
 import mk.ukim.finki.wp.recipeappbackend.service.RecipeRemovedEvent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -163,5 +164,46 @@ class RemovalEmailListenerTest {
         listener.onPostRemoved(new PostRemovedEvent(targetId, "x", "Spam", "admin@example.com", adminId, adminId));
 
         verify(sender, never()).send(anyString(), anyString(), anyString());
+    }
+
+    // ---- profiles ----
+
+    @Test
+    void photoRemoved_emailsThePerson() {
+        listener.onProfileActioned(new ProfileActionedEvent(authorId, ProfileActionedEvent.Action.PHOTO_REMOVED,
+                "tia", "Not a food photo", "tia@example.com", adminId));
+
+        ReviewEmails.Email expected = RemovalEmails.photoRemoved("Not a food photo");
+        verify(sender).send("tia@example.com", expected.subject(), expected.body());
+    }
+
+    @Test
+    void usernameReset_emailsThePersonWithTheOldName() {
+        listener.onProfileActioned(new ProfileActionedEvent(authorId, ProfileActionedEvent.Action.USERNAME_RESET,
+                "tia.rude", "Offensive name", "tia@example.com", adminId));
+
+        ReviewEmails.Email expected = RemovalEmails.usernameReset("tia.rude", "Offensive name");
+        verify(sender).send("tia@example.com", expected.subject(), expected.body());
+    }
+
+    @Test
+    void profileActioned_skipsNoEmailAndTheAdminThemself_andSwallowsFailures() {
+        listener.onProfileActioned(new ProfileActionedEvent(authorId, ProfileActionedEvent.Action.PHOTO_REMOVED,
+                "tia", "r", null, adminId));
+        listener.onProfileActioned(new ProfileActionedEvent(adminId, ProfileActionedEvent.Action.USERNAME_RESET,
+                "boss", "r", "admin@example.com", adminId));
+        verify(sender, never()).send(anyString(), anyString(), anyString());
+
+        doThrow(new IllegalStateException("smtp down")).when(sender).send(anyString(), anyString(), anyString());
+        Logger logger = (Logger) LoggerFactory.getLogger(RemovalEmailListener.class);
+        boolean additive = logger.isAdditive();
+        logger.setAdditive(false);
+        try {
+            assertThatCode(() -> listener.onProfileActioned(new ProfileActionedEvent(authorId,
+                    ProfileActionedEvent.Action.PHOTO_REMOVED, "tia", "r", "tia@example.com", adminId)))
+                    .doesNotThrowAnyException();
+        } finally {
+            logger.setAdditive(additive);
+        }
     }
 }

@@ -1,5 +1,6 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeRatingCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeRatingDisplayDto;
@@ -7,6 +8,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeRating;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRatingRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -27,13 +29,22 @@ public class RatingService {
     private final RecipeRatingRepository ratingRepository;
     private final RecipeRepository recipeRepository;
     private final RecipeVisibility visibility;
+    private final AvatarPaths avatarPaths;
+    private final UsernameGuard usernameGuard;
+    private final Blocks blocks;
 
     public RatingService(RecipeRatingRepository ratingRepository,
                          RecipeRepository recipeRepository,
-                         RecipeVisibility visibility) {
+                         RecipeVisibility visibility,
+                         AvatarPaths avatarPaths,
+                         UsernameGuard usernameGuard,
+                         Blocks blocks) {
         this.ratingRepository = ratingRepository;
         this.recipeRepository = recipeRepository;
         this.visibility = visibility;
+        this.avatarPaths = avatarPaths;
+        this.usernameGuard = usernameGuard;
+        this.blocks = blocks;
     }
 
     /**
@@ -45,6 +56,7 @@ public class RatingService {
      */
     @Transactional
     public void rate(UUID userId, UUID recipeId, RecipeRatingCreateDto dto) {
+        usernameGuard.require(userId);
         visibility.requireApprovedForInteraction(findRecipe(recipeId), userId);
         ratingRepository.upsertRating(recipeId, userId, dto.rating());
     }
@@ -63,12 +75,15 @@ public class RatingService {
         ratingRepository.deleteByRecipeIdAndUserId(recipeId, userId);
     }
 
-    /** Paged ratings list — user is JOIN-fetched by the @EntityGraph, no N+1. */
+    /**
+     * Paged ratings list — user is JOIN-fetched by the @EntityGraph, no N+1. Ratings by people in a block with
+     * the viewer are left out (spec 4.5; admins and anonymous viewers see all).
+     */
     @Transactional(readOnly = true)
     public Page<RecipeRatingDisplayDto> getForRecipe(UUID viewerId, UUID recipeId, Pageable pageable) {
         visibility.requireVisible(findRecipe(recipeId), viewerId);
-        return ratingRepository.findByRecipeId(recipeId, pageable)
-                .map(RecipeRatingDisplayDto::fromEntity);
+        return ratingRepository.findShownByRecipeId(recipeId, blocks.viewerForQueries(viewerId), pageable)
+                .map(rating -> RecipeRatingDisplayDto.fromEntity(rating, avatarPaths));
     }
 
     private Recipe findRecipe(UUID recipeId) {

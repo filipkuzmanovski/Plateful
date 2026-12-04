@@ -74,4 +74,48 @@ class RemovalEmailsTest {
 
         assertThat(body).contains("Your comment: \"" + "a".repeat(199) + "🍲…\"\n");
     }
+
+    // ---- profiles (spec 4.7) ----
+
+    @Test
+    void photoRemovedTextIsExact() {
+        ReviewEmails.Email email = RemovalEmails.photoRemoved("Not a suitable photo");
+
+        assertThat(email.subject()).isEqualTo("Your profile photo was removed from Plateful");
+        assertThat(email.body()).isEqualTo(
+                "Your profile photo was removed from Plateful by an admin.\n"
+                        + "\n"
+                        + "Reason: Not a suitable photo\n"
+                        + "\n"
+                        + "You can upload a new photo from your profile.\n"
+                        + "\n"
+                        + "If you think this was a mistake, reply to this email.\n"
+                        + "\n"
+                        + "— The Plateful team");
+    }
+
+    @Test
+    void usernameResetTextIsExact() {
+        ReviewEmails.Email email = RemovalEmails.usernameReset("tia.rude", "Offensive name");
+
+        assertThat(email.subject()).isEqualTo("Your Plateful username was reset");
+        assertThat(email.body()).isEqualTo(
+                "Your username @tia.rude was reset by an admin.\n"
+                        + "\n"
+                        + "Reason: Offensive name\n"
+                        + "\n"
+                        + "You'll be asked to pick a new username the next time you open Plateful. "
+                        + "The old one can't be used again.\n"
+                        + "\n"
+                        + "If you think this was a mistake, reply to this email.\n"
+                        + "\n"
+                        + "— The Plateful team");
+    }
+
+    @Test
+    void usernameResetWithoutAnOldName_leavesTheNameOut() {
+        ReviewEmails.Email email = RemovalEmails.usernameReset(null, "Offensive name");
+
+        assertThat(email.body()).startsWith("Your username was reset by an admin.\n").doesNotContain("@");
+    }
 }

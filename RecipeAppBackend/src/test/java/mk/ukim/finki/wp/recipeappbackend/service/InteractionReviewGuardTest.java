@@ -1,5 +1,7 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.exception.RecipeHiddenException;
 import mk.ukim.finki.wp.recipeappbackend.exception.RecipeNotApprovedException;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
@@ -10,6 +12,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeRatingCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
@@ -41,6 +44,8 @@ import static org.mockito.Mockito.when;
  * every write, delete included, needs an approved recipe (404 when hidden, 409 when visible but not approved).
  */
 class InteractionReviewGuardTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private final UUID authorId = UUID.randomUUID();
     private final UUID otherId = UUID.randomUUID();
@@ -71,13 +76,17 @@ class InteractionReviewGuardTest {
         RecipeVisibility visibility = new RecipeVisibility(userRepository);
 
         PostRepository postRepository = mock(PostRepository.class);
-        PostVisibility postVisibility = new PostVisibility(visibility);
+        Blocks blocks = new Blocks(mock(BlockRepository.class), visibility);
+        PostVisibility postVisibility = new PostVisibility(visibility, blocks);
         CommentParents parents = new CommentParents(commentRepository, recipeRepository, postRepository,
-                visibility, postVisibility);
+                visibility, postVisibility, blocks);
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
-                postRepository, userRepository, visibility, postVisibility, parents);
-        ratingService = new RatingService(ratingRepository, recipeRepository, visibility);
-        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents);
+                postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard,
+                blocks);
+        ratingService = new RatingService(ratingRepository, recipeRepository, visibility,
+                new AvatarPaths("https://x/avatars"), usernameGuard, blocks);
+        reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents,
+                new AvatarPaths("https://x/avatars"), usernameGuard, blocks);
 
         pending = recipe(RecipeStatus.PENDING, false);
         pendingAfterApproval = recipe(RecipeStatus.PENDING, true);
@@ -88,9 +97,9 @@ class InteractionReviewGuardTest {
 
         when(userRepository.findById(authorId)).thenReturn(Optional.of(User.builder().id(authorId).build()));
         when(commentRepository.findByRecipeIdOrderByCreatedAtDesc(any(), any())).thenReturn(Page.empty());
-        when(commentRepository.findShownByRecipeId(any(), any(), any())).thenReturn(Page.empty());
-        when(ratingRepository.findByRecipeId(any(), any())).thenReturn(Page.empty());
-        when(reactionRepository.findByCommentId(any(), any())).thenReturn(Page.empty());
+        when(commentRepository.findShownByRecipeId(any(), any(), any(), any())).thenReturn(Page.empty());
+        when(ratingRepository.findShownByRecipeId(any(), any(), any())).thenReturn(Page.empty());
+        when(reactionRepository.findShownByCommentId(any(), any(), any())).thenReturn(Page.empty());
         when(commentRepository.save(any(RecipeComment.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -282,5 +291,14 @@ class InteractionReviewGuardTest {
         assertThatThrownBy(() -> ratingService.getMyRating(otherId, pendingAfterApproval.getId()))
                 .isExactlyInstanceOf(RecipeHiddenException.class);
         assertThat(ratingService.getMyRating(otherId, approved.getId())).isEmpty();
+    }
+
+    @Test
+    void userWithoutUsername_cannotRate() {
+        org.mockito.Mockito.doThrow(new mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException())
+                .when(usernameGuard).require(otherId);
+        assertThatThrownBy(() -> ratingService.rate(otherId, approved.getId(), RATING))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        verify(ratingRepository, never()).upsertRating(any(), any(), anyInt());
     }
 }

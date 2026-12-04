@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { ExternalLink } from 'lucide-react';
 import type { RecipeDisplay } from '@/lib/types';
+import { userLabel } from '@/features/profile/UserBadge';
 
 /** Who a recipe is by: its author, or the source of an imported recipe. Nothing when it has neither. */
 export function RecipeCredit({ recipe }: { recipe: RecipeDisplay }) {
@@ -10,7 +11,7 @@ export function RecipeCredit({ recipe }: { recipe: RecipeDisplay }) {
         to={`/users/${recipe.user.id}`}
         className="text-[15px] text-ink underline decoration-rule underline-offset-4 transition hover:decoration-ink"
       >
-        by {recipe.user.firstName} {recipe.user.lastName}
+        by {userLabel(recipe.user)}
       </Link>
     );
   }

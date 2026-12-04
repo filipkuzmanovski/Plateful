@@ -63,8 +63,8 @@ class AdminReportControllerTest {
     @Test
     void queue_returnsThePageWithoutReporterFields() throws Exception {
         OffsetDateTime at = OffsetDateTime.parse("2026-11-01T10:00:00Z");
-        var item = new ReportedItemDto("recipe", RECIPE_ID, RECIPE_ID, null, "Soup", null, "Al Author", at, 1, false,
-                List.of(new OpenReportDto("spam", "ad", at)));
+        var item = new ReportedItemDto("recipe", RECIPE_ID, RECIPE_ID, null, "Soup", null, "Al Author", "al", at, 1, false,
+                List.of(new OpenReportDto("spam", "ad", at)), null, null, null, null);
         when(reportService.queue(any())).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 20), 1));
 
         mockMvc.perform(get("/api/admin/reports").with(admin()))
@@ -140,5 +140,47 @@ class AdminReportControllerTest {
         mockMvc.perform(post("/api/admin/reports/posts/{id}/dismiss", postId).with(admin()))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("already_handled"));
+    }
+
+    @Test
+    void queue_profileItem_carriesBothNamesAndPhotos() throws Exception {
+        OffsetDateTime at = OffsetDateTime.parse("2026-12-01T10:00:00Z");
+        UUID userId = UUID.randomUUID();
+        var item = new ReportedItemDto("profile", userId, null, null, null, null, "Tia Target", "tia.now", null, 1,
+                false, List.of(new OpenReportDto("offensive", null, at)),
+                "tia.now", "https://x/avatars/new.webp", "tia.old", "https://x/avatars/old.webp");
+        when(reportService.queue(any())).thenReturn(new PageImpl<>(List.of(item), PageRequest.of(0, 20), 1));
+
+        mockMvc.perform(get("/api/admin/reports").with(admin()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].kind").value("profile"))
+                .andExpect(jsonPath("$.content[0].username").value("tia.now"))
+                .andExpect(jsonPath("$.content[0].avatarUrl").value("https://x/avatars/new.webp"))
+                .andExpect(jsonPath("$.content[0].reportedUsername").value("tia.old"))
+                .andExpect(jsonPath("$.content[0].reportedAvatarUrl").value("https://x/avatars/old.webp"))
+                .andExpect(jsonPath("$.content[0].authorName").value("Tia Target"))
+                .andExpect(jsonPath("$.content[0].firstName").doesNotExist())
+                .andExpect(jsonPath("$.content[0].lastName").doesNotExist());
+    }
+
+    @Test
+    void dismissProfile_204_andWithoutOpenReports404() throws Exception {
+        UUID userId = UUID.randomUUID();
+        mockMvc.perform(post("/api/admin/reports/users/{id}/dismiss", userId).with(admin()))
+                .andExpect(status().isNoContent());
+        verify(reportService).dismissProfile(userId);
+
+        doThrow(new ResourceNotFoundException("No open reports")).when(reportService).dismissProfile(userId);
+        mockMvc.perform(post("/api/admin/reports/users/{id}/dismiss", userId).with(admin()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void dismissProfile_nonAdminIs403() throws Exception {
+        doThrow(AdminForbiddenException.forbidden()).when(adminGuard).requireAdmin(ADMIN_ID);
+
+        mockMvc.perform(post("/api/admin/reports/users/{id}/dismiss", UUID.randomUUID()).with(admin()))
+                .andExpect(status().isForbidden());
+        verifyNoInteractions(reportService);
     }
 }

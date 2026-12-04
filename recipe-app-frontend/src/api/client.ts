@@ -36,6 +36,13 @@ export function setMfaRequiredHandler(fn: (() => void) | null): void {
   mfaRequiredHandler = fn;
 }
 
+let usernameRequiredHandler: (() => void) | null = null;
+
+/** Registers the callback run when the API answers 403 `username_required` (the person has no username yet). */
+export function setUsernameRequiredHandler(fn: (() => void) | null): void {
+  usernameRequiredHandler = fn;
+}
+
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers);
   // A FormData body needs the browser's own multipart Content-Type (with its boundary).
@@ -56,6 +63,7 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
       await supabase.auth.signOut(); // expired/invalid token — routing reacts to session loss
     }
   }
+  if (res.status === 403 && problem?.code === 'username_required') usernameRequiredHandler?.();
   throw new ApiError(res.status, problem?.detail ?? `Request failed (${res.status})`, problem?.errors, problem?.code, problem?.approvedTitle, problem?.conflicts);
 }
 

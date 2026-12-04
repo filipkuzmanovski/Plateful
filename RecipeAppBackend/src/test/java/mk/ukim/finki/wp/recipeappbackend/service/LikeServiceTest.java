@@ -1,5 +1,7 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.nutrition.NutritionEstimates;
 import mk.ukim.finki.wp.recipeappbackend.cuisine.CuisineCatalog;
 import mk.ukim.finki.wp.recipeappbackend.exception.RecipeHiddenException;
@@ -40,6 +42,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class LikeServiceTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private RecipeRepository recipeRepository;
     private RecipeLikeRepository likeRepository;
@@ -63,10 +67,10 @@ class LikeServiceTest {
                 new CuisineCatalog(),
                 mock(RecipePhotoRepository.class),
                 new RecipePhotoPaths("https://x/recipe-photos"),
-                new RecipeVideoPaths("https://x/recipe-videos"),
+                new RecipeVideoPaths("https://x/recipe-videos"), new AvatarPaths("https://x/avatars"),
                 visibility,
                 likeRepository,
-                mock(NutritionEstimates.class));
+                mock(NutritionEstimates.class), usernameGuard, mock(Blocks.class));
         SavedRecipeService saved = new SavedRecipeService(mock(SavedRecipeRepository.class), recipeRepository,
                 recipeService, visibility);
         service = new LikeService(likeRepository, recipeRepository, visibility, saved);

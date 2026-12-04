@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface ContentReportRepository extends JpaRepository<ContentReport, UUID> {
@@ -20,11 +21,13 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
             + "(SELECT count(DISTINCT comment_id) FROM content_reports "
             + "WHERE state = 'open' AND comment_id IS NOT NULL) + "
             + "(SELECT count(DISTINCT post_id) FROM content_reports "
-            + "WHERE state = 'open' AND post_id IS NOT NULL)";
+            + "WHERE state = 'open' AND post_id IS NOT NULL) + "
+            + "(SELECT count(DISTINCT reported_user_id) FROM content_reports "
+            + "WHERE state = 'open' AND reported_user_id IS NOT NULL)";
 
     // ---- admin queue ----
 
-    /** One queue row: an item (recipe or comment) with at least one open report, and how many it has. */
+    /** One queue row: an item (recipe, comment, post or profile) with at least one open report, and how many it has. */
     interface QueueRow {
         String getKind();
 
@@ -34,7 +37,7 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
     }
 
     /**
-     * Items with open reports, recipes and comments mixed: most open reports first, then the one whose oldest
+     * Items with open reports, recipes, comments, posts and profiles mixed: most open reports first, then the one whose oldest
      * open report is oldest, then id. The pageable must be unsorted (the order is fixed here).
      */
     @Query(value = """
@@ -48,6 +51,9 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
                 UNION ALL
                 SELECT CAST('post' AS text) AS kind, post_id AS id, count(*) AS open_count, min(created_at) AS oldest
                 FROM content_reports WHERE state = 'open' AND post_id IS NOT NULL GROUP BY post_id
+                UNION ALL
+                SELECT CAST('profile' AS text) AS kind, reported_user_id AS id, count(*) AS open_count, min(created_at) AS oldest
+                FROM content_reports WHERE state = 'open' AND reported_user_id IS NOT NULL GROUP BY reported_user_id
             ) q
             ORDER BY q.open_count DESC, q.oldest ASC, q.id ASC
             """,
@@ -55,7 +61,7 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
             nativeQuery = true)
     Page<QueueRow> findQueue(Pageable pageable);
 
-    /** Items (recipes, comments and posts) with at least one open report. */
+    /** Items (recipes, comments, posts and profiles) with at least one open report. */
     @Query(value = "SELECT " + COUNT_REPORTED_ITEMS, nativeQuery = true)
     long countReportedItems();
 
@@ -83,6 +89,18 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
             """)
     List<ContentReport> findOpenForPosts(@Param("ids") Collection<UUID> ids);
 
+    /** The open reports of these people's profiles, oldest first. */
+    @Query("""
+            SELECT r FROM ContentReport r
+            WHERE r.reportedUserId IN :ids AND r.state = 'open'
+            ORDER BY r.createdAt ASC, r.id ASC
+            """)
+    List<ContentReport> findOpenForUsers(@Param("ids") Collection<UUID> ids);
+
+    /** The newest report on this person in this state (pass {@link ContentReport#OPEN}): what Remove photo compares. */
+    Optional<ContentReport> findFirstByReportedUserIdAndStateOrderByCreatedAtDescIdDesc(UUID reportedUserId,
+                                                                                         String state);
+
     /**
      * Closes the recipe's open reports and returns how many it closed. Does not clear the persistence context:
      * the caller holds the recipe row locked and still changes it afterwards.
@@ -101,7 +119,23 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
     @Query("UPDATE ContentReport r SET r.state = 'dismissed' WHERE r.postId = :postId AND r.state = 'open'")
     int dismissOpenForPost(@Param("postId") UUID postId);
 
-    /** Every report by this person since {@code since}, open or dismissed: the rolling daily limit. */
+    /**
+     * Closes the person's open profile reports (Dismiss) and returns how many it closed. The caller holds the
+     * person's row locked.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE ContentReport r SET r.state = 'dismissed' WHERE r.reportedUserId = :userId AND r.state = 'open'")
+    int dismissOpenForUser(@Param("userId") UUID userId);
+
+    /**
+     * Marks the person's open profile reports {@code actioned} (Remove photo, Reset username) and returns how many.
+     * The caller holds the person's row locked and may still change it afterwards.
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE ContentReport r SET r.state = 'actioned' WHERE r.reportedUserId = :userId AND r.state = 'open'")
+    int actionOpenForUser(@Param("userId") UUID userId);
+
+    /** Every report by this person since {@code since}, in any state: the rolling daily limit. */
     long countByReporterIdAndCreatedAtAfter(UUID reporterId, OffsetDateTime since);
 
     /** Any state counts: a dismissed report still means "already reported". */
@@ -112,6 +146,9 @@ public interface ContentReportRepository extends JpaRepository<ContentReport, UU
 
     /** Any state counts: a dismissed report still means "already reported". */
     boolean existsByReporterIdAndPostId(UUID reporterId, UUID postId);
+
+    /** Only an open report counts: once an admin closes it, the same person may report the profile again. */
+    boolean existsByReporterIdAndReportedUserIdAndState(UUID reporterId, UUID reportedUserId, String state);
 
     /** People with an open report on the recipe; at 3 it is hidden. */
     @Query("""

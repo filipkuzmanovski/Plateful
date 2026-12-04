@@ -178,7 +178,7 @@ class PostRepositoryDbTest {
         jdbc.update("INSERT INTO comment_reactions (comment_id, user_id, is_like) VALUES (?, ?, true)",
                 postComment, otherId);
 
-        var shown = comments.findShownByRecipeId(recipeId, otherId, PageRequest.of(0, 50));
+        var shown = comments.findShownByRecipeId(recipeId, otherId, otherId, PageRequest.of(0, 50));
         var mine = reactions.findMyReactionsForRecipe(recipeId, otherId);
 
         assertThat(shown.getContent()).extracting(c -> c.getId()).containsExactly(recipeComment);
@@ -210,11 +210,15 @@ class PostRepositoryDbTest {
     // A feed fixture post, created `days` from now (negative: in the past), optionally hidden. The fixtures sit
     // in the future so they are the newest rows, whatever real posts the database already holds.
     private UUID newFeedPost(int days, boolean hidden) {
+        return newFeedPostBy(authorId, days, hidden);
+    }
+
+    private UUID newFeedPostBy(UUID author, int days, boolean hidden) {
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO posts (id, user_id, video_path, video_poster_path, video_duration_seconds, "
                 + "created_at, hidden_at) VALUES (?, ?, ?, ?, 10, now() + make_interval(days => ?), "
-                + "CASE WHEN ? THEN now() END)", id, authorId, authorId + "/" + id + ".mp4",
-                authorId + "/" + id + ".jpg", days, hidden);
+                + "CASE WHEN ? THEN now() END)", id, author, author + "/" + id + ".mp4",
+                author + "/" + id + ".jpg", days, hidden);
         return id;
     }
 
@@ -229,15 +233,37 @@ class PostRepositoryDbTest {
     // Group 0 rows of the first page, keeping only fixture ids; real posts are older, so fixtures lead the page.
     // The group filter matters when the live table holds few posts: then watched (group 1) rows fit on the page too.
     private List<UUID> firstPage(UUID viewer, OffsetDateTime session, List<UUID> mine) {
-        return posts.feedPage(viewer, session, false, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
+        return posts.feedPage(viewer, null, viewer, session, false, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
                 new UUID(0, 0), 11).stream().filter(row -> row.getGrp() == 0)
                 .map(FeedRow::getId).filter(mine::contains).toList();
     }
 
     // Everything after the last possible unwatched row, so only watched (group 1) rows come back.
     private List<FeedRow> watchedOnly(UUID viewer, OffsetDateTime session) {
-        return posts.feedPage(viewer, session, true, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
+        return posts.feedPage(viewer, null, viewer, session, true, 0, OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC),
                 new UUID(0, 0), 11);
+    }
+
+    @Test
+    void followingFeed_onlyFollowedAuthors_sameOrder() {
+        UUID viewer = newUser("following-viewer");
+        UUID aNewest = newFeedPostBy(authorId, 3, false);
+        UUID aWatched = newFeedPostBy(authorId, 2, false);
+        UUID aOlder = newFeedPostBy(authorId, 1, false);
+        UUID bPost = newFeedPostBy(otherId, 4, false);
+        List<UUID> mine = List.of(aNewest, aWatched, aOlder, bPost);
+        OffsetDateTime session = inDays(10);
+        jdbc.update("INSERT INTO follows (follower_id, followee_id) VALUES (?, ?)", viewer, authorId);
+        viewAt(viewer, aWatched, OffsetDateTime.now(ZoneOffset.UTC)); // before the session
+
+        List<FeedRow> rows = posts.feedPage(viewer, viewer, null, session, false, 0,
+                OffsetDateTime.ofInstant(Instant.EPOCH, ZoneOffset.UTC), new UUID(0, 0), 50);
+
+        // unwatched newest first, then watched; the unfollowed author's post is absent
+        assertThat(rows).filteredOn(r -> mine.contains(r.getId())).extracting(FeedRow::getId)
+                .containsExactly(aNewest, aOlder, aWatched);
+        // and the unfiltered feed does include it
+        assertThat(firstPage(viewer, session, mine)).contains(bPost);
     }
 
     @Test
@@ -289,7 +315,7 @@ class PostRepositoryDbTest {
         jdbc.update("INSERT INTO post_saves (user_id, post_id) VALUES (?, ?)", otherId, live);
         jdbc.update("INSERT INTO post_saves (user_id, post_id) VALUES (?, ?)", otherId, hidden);
 
-        var page = saves.findLiveByUserId(otherId, PageRequest.of(0, 12));
+        var page = saves.findLiveByUserId(otherId, otherId, PageRequest.of(0, 12));
 
         assertThat(page.getContent()).extracting(PostSave::getPost).extracting(p -> p.getId())
                 .containsExactly(live);

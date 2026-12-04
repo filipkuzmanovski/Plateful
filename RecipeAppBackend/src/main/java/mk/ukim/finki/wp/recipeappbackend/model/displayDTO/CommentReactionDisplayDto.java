@@ -2,6 +2,7 @@ package mk.ukim.finki.wp.recipeappbackend.model.displayDTO;
 
 
 import mk.ukim.finki.wp.recipeappbackend.model.entities.CommentReaction;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 
 import java.time.OffsetDateTime;
 
@@ -18,9 +19,9 @@ public record CommentReactionDisplayDto(
         boolean isLike,
         OffsetDateTime createdAt
 ) {
-    public static CommentReactionDisplayDto fromEntity(CommentReaction reaction) {
+    public static CommentReactionDisplayDto fromEntity(CommentReaction reaction, AvatarPaths avatarPaths) {
         return new CommentReactionDisplayDto(
-                UserDisplayDto.fromEntity(reaction.getUser()),
+                UserDisplayDto.of(reaction.getUser(), avatarPaths),
                 reaction.isLike(),
                 reaction.getCreatedAt()
         );

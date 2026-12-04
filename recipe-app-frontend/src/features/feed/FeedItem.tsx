@@ -2,7 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Play, Volume2, VolumeX } from 'lucide-react';
 import type { Post } from '@/api/posts';
+import { Avatar, PLACEHOLDER_NAME } from '@/features/profile/Avatar';
+import { userLabel } from '@/features/profile/UserBadge';
 import { FeedActions } from './FeedActions';
+import { FeedFollowButton } from './FeedFollowButton';
 import { FEED_INDEX_ATTR } from './useActivePost';
 
 /** How long a post must play on screen before it counts as watched. */
@@ -20,6 +23,9 @@ export function FeedItem({
   onToggleMuted,
   onWatched,
   onOpenComments,
+  keepFollow,
+  onFollowTouched,
+  onBlocked,
 }: {
   post: Post;
   index: number;
@@ -30,6 +36,11 @@ export function FeedItem({
   /** Called once the post has played for 2 seconds on screen. Absent when nobody is signed in. */
   onWatched?: (postId: string) => void;
   onOpenComments: () => void;
+  /** The viewer pressed this author's Follow button during the visit, so it stays (reading "Following"). */
+  keepFollow: boolean;
+  onFollowTouched: (authorId: string) => void;
+  /** The viewer blocked this post's author. */
+  onBlocked: () => void;
 }) {
   const active = role === 'active';
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -75,10 +86,13 @@ export function FeedItem({
     else video.pause();
   };
 
+  const authorLabel = userLabel({ username: post.authorUsername });
+  const showFollow = !post.mine && (!post.authorFollowedByMe || keepFollow);
+
   return (
     <article
       {...{ [FEED_INDEX_ATTR]: index }}
-      aria-label={`Video by ${post.authorName}`}
+      aria-label={`Video by ${authorLabel}`}
       className="flex h-full snap-start snap-always justify-center"
     >
       <div className="relative h-full w-full overflow-hidden md:aspect-[9/16] md:w-auto">
@@ -133,13 +147,20 @@ export function FeedItem({
           </p>
         )}
 
-        <FeedActions post={post} onOpenComments={onOpenComments} />
+        <FeedActions post={post} onOpenComments={onOpenComments} onBlocked={onBlocked} />
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[5] bg-linear-to-t from-stage/85 to-transparent pt-16 pr-20 pb-5 pl-4 text-on-stage">
           <div className="pointer-events-auto">
-            <Link to={`/users/${post.authorId}`} className="text-[15px] font-semibold underline-offset-2 hover:underline">
-              {post.authorName}
-            </Link>
+            <div className="flex items-center gap-3">
+              <Link
+                to={`/users/${post.authorId}`}
+                className="inline-flex min-w-0 items-center gap-2 text-[15px] font-semibold underline-offset-2 hover:underline"
+              >
+                <Avatar url={post.authorAvatarUrl} name={post.authorUsername ?? PLACEHOLDER_NAME} size="md" decorative />
+                <span className="truncate">{authorLabel}</span>
+              </Link>
+              {showFollow && <FeedFollowButton post={post} onTouched={onFollowTouched} />}
+            </div>
             {post.caption && (
               <button
                 type="button"

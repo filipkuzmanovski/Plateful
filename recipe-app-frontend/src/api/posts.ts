@@ -9,7 +9,8 @@ export interface Post {
   posterUrl: string;
   durationSeconds: number;
   authorId: string;
-  authorName: string;
+  authorUsername: string | null;
+  authorAvatarUrl: string | null;
   postedAt: string;
   likeCount: number;
   commentCount: number;
@@ -20,6 +21,8 @@ export interface Post {
   mine: boolean;
   /** True only for the author or an admin looking at a hidden post. */
   hidden: boolean;
+  /** The signed-in viewer follows the author; always false signed out and on your own posts. */
+  authorFollowedByMe: boolean;
 }
 
 export type CanPostReason = 'storage_full' | 'post_limit';
@@ -40,11 +43,15 @@ export const deletePost = (id: string) => apiVoid(`/api/posts/${id}`, { method: 
 export const getPost = (id: string) => api<Post>(`/api/posts/${id}`);
 export const canPost = () => api<CanPost>('/api/posts/can-post');
 
-/** First page: pass `null` for both. Later pages send back the `session` the first page returned. */
-export function getFeed(session: string | null, cursor: string | null): Promise<FeedPage> {
+/**
+ * First page: pass `null` for both. Later pages send back the `session` the first page returned. `following`
+ * limits it to people the viewer follows (signed in only).
+ */
+export function getFeed(session: string | null, cursor: string | null, following = false): Promise<FeedPage> {
   const params = new URLSearchParams();
   if (session) params.set('session', session);
   if (cursor) params.set('cursor', cursor);
+  if (following) params.set('following', 'true');
   const query = params.toString();
   return api(`/api/posts/feed${query ? `?${query}` : ''}`);
 }

@@ -236,7 +236,7 @@ test('creating a recipe refreshes the profile so the needs-attention count stays
   await userEvent.click(screen.getByRole('button', { name: /^save recipe$/i }));
   await screen.findByRole('heading', { name: /my pie/i });
 
-  await userEvent.click(screen.getByRole('button', { name: 'Jane' }));
+  await userEvent.click(screen.getByRole('button', { name: /@jane_doe/ }));
   await userEvent.click(screen.getByRole('link', { name: 'My profile' }));
   expect(await screen.findByRole('tab', { name: 'My recipes' })).toBeInTheDocument();
   expect(screen.queryByText(/needs attention/i)).not.toBeInTheDocument();

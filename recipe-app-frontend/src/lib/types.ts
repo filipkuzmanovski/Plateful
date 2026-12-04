@@ -1,6 +1,14 @@
-export interface UserDisplay { id: string; firstName: string; lastName: string; }
-/** The signed-in user's own profile: the public fields plus what only they (and the review flow) need. */
-export interface MyProfile extends UserDisplay { isAdmin: boolean; rejectedCount: number; hasPreferences: boolean; }
+/** The only identity the API shows in public. `username` is null until the person picks one. */
+export interface UserDisplay { id: string; username: string | null; avatarUrl: string | null; }
+/** The signed-in user's own profile: the only place the real name appears, plus what only they need. */
+export interface MyProfile {
+  id: string; firstName: string; lastName: string; username: string | null; avatarUrl: string | null;
+  isAdmin: boolean; rejectedCount: number; hasPreferences: boolean;
+}
+/** A public profile: the public identity plus follow and block state. */
+export interface Profile extends UserDisplay {
+  followerCount: number; followingCount: number; followedByMe: boolean; blockedByMe: boolean;
+}
 
 export type Diet = 'vegetarian' | 'vegan' | 'gluten_free' | 'dairy_free';
 export interface Preferences {

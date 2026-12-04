@@ -9,6 +9,8 @@ const emptyPage = { content: [], page: { size: 12, number: 0, totalElements: 0, 
 export const server = setupServer(
   http.get('http://localhost:8080/api/users/me/daily-meals', () => HttpResponse.json({ status: 'unavailable' })),
   http.get('http://localhost:8080/api/users/me/likes/ids', () => HttpResponse.json([])),
+  // The username field's live check: every name is free unless a test says otherwise.
+  http.get('http://localhost:8080/api/users/username-available', () => HttpResponse.json({ available: true, reason: null })),
   // The profile and Saved views list posts; most tests have none.
   http.get('http://localhost:8080/api/users/me/saved-posts', () => HttpResponse.json(emptyPage)),
   http.get('http://localhost:8080/api/users/:id/posts', () => HttpResponse.json(emptyPage)),

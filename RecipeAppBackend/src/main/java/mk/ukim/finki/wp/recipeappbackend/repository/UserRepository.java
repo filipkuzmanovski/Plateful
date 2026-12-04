@@ -20,8 +20,19 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select count(u) > 0 from User u where u.id = :id and u.isAdmin = true")
     boolean isAdmin(@Param("id") UUID id);
 
+    /** Usernames are stored lower-case, so pass a normalized name. */
+    Optional<User> findByUsername(String username);
+
     /** Locks the user's row for the transaction, so per-user limits stay safe when requests arrive together. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<User> findForUpdateById(UUID id);
+
+    /**
+     * A shared row lock (FOR SHARE): a profile report holds it while it snapshots the name and photo, so it waits
+     * for an admin's Remove photo, Reset username or Dismiss (which take {@link #findForUpdateById}) and they
+     * wait for it. Shared, so two people reporting each other at once cannot deadlock on their own rows.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    Optional<User> findForShareById(UUID id);
 }
 

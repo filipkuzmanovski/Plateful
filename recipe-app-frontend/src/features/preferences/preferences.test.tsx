@@ -235,7 +235,7 @@ describe('setup page', () => {
       },
     ]);
     // Landed on home as a ready user, not bounced back to the setup page.
-    expect(await screen.findByRole('button', { name: /Jane/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /@jane_doe/ })).toBeInTheDocument();
     expect(screen.getByTestId('path')).toHaveTextContent(/^\/$/);
   });
 

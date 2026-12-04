@@ -1,5 +1,7 @@
 package mk.ukim.finki.wp.recipeappbackend.service;
 
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
+import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.exception.ForbiddenOperationException;
 import mk.ukim.finki.wp.recipeappbackend.exception.PostException;
 import mk.ukim.finki.wp.recipeappbackend.exception.PostUnavailableException;
@@ -15,6 +17,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.model.projection.PostCount;
 import mk.ukim.finki.wp.recipeappbackend.photo.InvalidVideoException;
 import mk.ukim.finki.wp.recipeappbackend.photo.RecipeVideoPaths;
+import mk.ukim.finki.wp.recipeappbackend.repository.FollowRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostSaveRepository;
@@ -48,6 +51,8 @@ import static org.mockito.Mockito.when;
 
 /** Spec 4.1 to 4.3: posting rules and their order, editing, deleting, visibility and the batched DTOs. */
 class PostServiceTest {
+    private final UsernameGuard usernameGuard = org.mockito.Mockito.mock(UsernameGuard.class);
+
 
     private static final UUID USER_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
     private static final UUID OTHER_ID = UUID.fromString("99999999-9999-9999-9999-999999999999");
@@ -64,6 +69,7 @@ class PostServiceTest {
     private RecipeCommentRepository comments;
     private RecipeRepository recipes;
     private UserRepository users;
+    private FollowRepository follows;
     private StorageGuard storage;
     private RecipeVisibility recipeVisibility;
     private ApplicationEventPublisher events;
@@ -78,10 +84,13 @@ class PostServiceTest {
         comments = mock(RecipeCommentRepository.class);
         recipes = mock(RecipeRepository.class);
         users = mock(UserRepository.class);
+        follows = mock(FollowRepository.class);
         storage = mock(StorageGuard.class);
         recipeVisibility = mock(RecipeVisibility.class);
         events = mock(ApplicationEventPublisher.class);
         author = User.builder().id(USER_ID).firstName("Ana").lastName("Petrova").build();
+        author.setUsername("ana");
+        author.setAvatarPath(USER_ID + "/a.jpg");
         when(users.findById(USER_ID)).thenReturn(Optional.of(author));
         when(posts.save(any(Post.class))).thenAnswer(inv -> {
             Post p = inv.getArgument(0);
@@ -93,8 +102,8 @@ class PostServiceTest {
             }
             return p;
         });
-        service = new PostService(posts, likes, saves, comments, recipes, users, new RecipeVideoPaths(BASE),
-                new PostVisibility(recipeVisibility), storage, events, Clock.fixed(NOW, ZoneOffset.UTC));
+        service = new PostService(posts, likes, saves, comments, recipes, users, follows, new RecipeVideoPaths(BASE), new AvatarPaths("https://x/avatars"),
+                new PostVisibility(recipeVisibility, mock(Blocks.class)), storage, events, usernameGuard, Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     private static RecipeVideoCreateDto video() {
@@ -215,7 +224,8 @@ class PostServiceTest {
         assertThat(dto.posterUrl()).isEqualTo(BASE + "/" + POSTER);
         assertThat(dto.durationSeconds()).isEqualTo(30);
         assertThat(dto.authorId()).isEqualTo(USER_ID);
-        assertThat(dto.authorName()).isEqualTo("Ana Petrova");
+        assertThat(dto.authorUsername()).isEqualTo("ana");
+        assertThat(dto.authorAvatarUrl()).isEqualTo("https://x/avatars/" + USER_ID + "/a.jpg");
         assertThat(dto.recipeId()).isEqualTo(RECIPE_ID);
         assertThat(dto.recipeTitle()).isEqualTo("Shopska");
         assertThat(dto.mine()).isTrue();
@@ -360,6 +370,38 @@ class PostServiceTest {
     }
 
     @Test
+    void toDtos_authorFollowedByMe_fromOneLookupForThePage_neverForMyOwnPosts() {
+        UUID followedId = UUID.fromString("44444444-4444-4444-4444-444444444444");
+        UUID strangerId = UUID.fromString("55555555-5555-5555-5555-555555555555");
+        User followed = User.builder().id(followedId).build();
+        User stranger = User.builder().id(strangerId).build();
+        Post mine = post(false);
+        Post byFollowed = Post.builder().id(UUID.randomUUID()).user(followed).videoPath(CLIP).videoPosterPath(POSTER).videoDurationSeconds(30).build();
+        Post byFollowedToo = Post.builder().id(UUID.randomUUID()).user(followed).videoPath(CLIP).videoPosterPath(POSTER).videoDurationSeconds(30).build();
+        Post byStranger = Post.builder().id(UUID.randomUUID()).user(stranger).videoPath(CLIP).videoPosterPath(POSTER).videoDurationSeconds(30).build();
+        when(follows.findFolloweeIds(any(), anyCollection())).thenReturn(List.of(followedId));
+
+        List<PostDto> dtos = service.toDtos(List.of(mine, byFollowed, byStranger, byFollowedToo), USER_ID);
+
+        assertThat(dtos).extracting(PostDto::authorFollowedByMe).containsExactly(false, true, false, true);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Collection<UUID>> asked = ArgumentCaptor.forClass(java.util.Collection.class);
+        verify(follows, times(1)).findFolloweeIds(org.mockito.ArgumentMatchers.eq(USER_ID), asked.capture());
+        // Each author once, and never the viewer: you cannot follow yourself.
+        assertThat(asked.getValue()).containsExactlyInAnyOrder(followedId, strangerId);
+    }
+
+    @Test
+    void toDtos_authorFollowedByMe_falseAndNoLookupWhenSignedOutOrOnlyMine() {
+        PostDto anonymous = service.toDtos(List.of(post(false)), null).get(0);
+        PostDto own = service.toDtos(List.of(post(false)), USER_ID).get(0);
+
+        assertThat(anonymous.authorFollowedByMe()).isFalse();
+        assertThat(own.authorFollowedByMe()).isFalse();
+        verify(follows, never()).findFolloweeIds(any(), anyCollection());
+    }
+
+    @Test
     void toDtos_emptyListRunsNoQueries() {
         assertThat(service.toDtos(List.of(), USER_ID)).isEmpty();
 
@@ -378,5 +420,16 @@ class PostServiceTest {
 
         when(posts.countByUserIdAndCreatedAtAfter(any(), any())).thenReturn(0L);
         assertThat(service.canPost(USER_ID)).isEqualTo(new CanPostDto(true, null));
+    }
+
+    @Test
+    void userWithoutUsername_cannotCreateOrUpdate() {
+        org.mockito.Mockito.doThrow(new mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException())
+                .when(usernameGuard).require(USER_ID);
+        assertThatThrownBy(() -> service.create(USER_ID, new PostCreateDto(null, null, video())))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        assertThatThrownBy(() -> service.update(USER_ID, POST_ID, new mk.ukim.finki.wp.recipeappbackend.model.createDTO.PostUpdateDto("x", null)))
+                .isInstanceOf(mk.ukim.finki.wp.recipeappbackend.exception.UsernameRequiredException.class);
+        verify(posts, never()).save(any());
     }
 }

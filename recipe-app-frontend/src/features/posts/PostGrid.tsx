@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { Play } from 'lucide-react';
 import type { Post } from '@/api/posts';
 import { formatClock } from '@/lib/formatClock';
+import { userLabel } from '@/features/profile/UserBadge';
 
 /** Poster thumbnails for a list of posts: the length as m:ss bottom right, a Hidden badge top left, each opening the post. */
 export function PostGrid({ posts }: { posts: Post[] }) {
@@ -11,7 +12,7 @@ export function PostGrid({ posts }: { posts: Post[] }) {
         <li key={post.id}>
           <Link
             to={`/posts/${post.id}`}
-            aria-label={post.caption ? `Post: ${post.caption}` : `Post by ${post.authorName}`}
+            aria-label={post.caption ? `Post: ${post.caption}` : `Post by ${userLabel({ username: post.authorUsername })}`}
             className="group relative block aspect-[9/16] overflow-hidden rounded-md bg-tint"
           >
             <img

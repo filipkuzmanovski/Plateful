@@ -225,6 +225,7 @@ test('reportsQueue_postEntry_openDismissRemove', async () => {
   await userEvent.click(await screen.findByRole('button', { name: 'Remove' }));
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText('Remove this post?')).toBeInTheDocument();
+  expect(within(dialog).getByText('The author will get an email with your reason.')).toBeInTheDocument();
   await userEvent.type(within(dialog).getByLabelText('Reason'), 'Spam video');
   serve([]);
   await userEvent.click(within(dialog).getByRole('button', { name: 'Remove post' }));
@@ -239,4 +240,145 @@ test('reportsQueue_postComment_opensPost', async () => {
   const article = (await screen.findByText('Rude remark on a post')).closest('article')!;
   expect(within(article).getByText('Comment')).toBeInTheDocument();
   expect(within(article).getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/posts/p-8');
+});
+
+const profileItem = {
+  kind: 'profile',
+  id: 'u-5',
+  recipeId: null,
+  postId: null,
+  text: null,
+  posterUrl: null,
+  authorName: 'Pat Real',
+  authorUsername: 'newname',
+  postedAt: '2026-11-05T10:00:00Z',
+  openCount: 1,
+  hidden: false,
+  username: 'newname',
+  avatarUrl: 'http://localhost:54321/current.jpg',
+  reportedUsername: 'oldname',
+  reportedAvatarUrl: 'http://localhost:54321/reported.jpg',
+  reports: [{ reason: 'offensive', note: null, createdAt: '2026-11-06T10:00:00Z' }],
+};
+
+test('reportsQueue_profileEntry_showsCurrentAndReportedAndRealName', async () => {
+  serve([profileItem]);
+  renderApp('/admin/reports');
+  const article = (await screen.findByText('@newname')).closest('article')!;
+  expect(within(article).getByText('Profile')).toBeInTheDocument();
+  expect(within(article).getByText('@oldname')).toBeInTheDocument();
+  expect(within(article).getByText(/Pat Real/)).toBeInTheDocument();
+  const srcs = Array.from(article.querySelectorAll('img')).map((i) => i.getAttribute('src'));
+  expect(srcs).toEqual(['http://localhost:54321/current.jpg', 'http://localhost:54321/reported.jpg']);
+  expect(within(article).getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/users/u-5');
+  expect(within(article).getByRole('button', { name: 'Remove photo' })).toBeInTheDocument();
+  expect(within(article).getByRole('button', { name: 'Reset username' })).toBeInTheDocument();
+  expect(within(article).getByRole('button', { name: 'Dismiss' })).toBeInTheDocument();
+  expectNoEmoji();
+});
+
+test('reportsQueue_profile_reportedPhotoFailingToLoadSaysReplaced', async () => {
+  serve([profileItem]);
+  renderApp('/admin/reports');
+  const article = (await screen.findByText('@newname')).closest('article')!;
+  const reported = article.querySelectorAll('img')[1];
+  reported.dispatchEvent(new Event('error'));
+  expect(await within(article).findByText('Photo already replaced.')).toBeInTheDocument();
+});
+
+test('reportsQueue_profile_noPhotoReportedOrCurrent', async () => {
+  serve([{ ...profileItem, avatarUrl: null, reportedAvatarUrl: null }]);
+  renderApp('/admin/reports');
+  const article = (await screen.findByText('@newname')).closest('article')!;
+  expect(within(article).getByText('No photo')).toBeInTheDocument();
+  expect(article.querySelectorAll('img')).toHaveLength(0);
+  expect(within(article).queryByRole('button', { name: 'Remove photo' })).not.toBeInTheDocument();
+});
+
+test.each([
+  ['Remove photo', 'remove-photo', 'Remove photo'],
+  ['Reset username', 'reset-username', 'Reset username'],
+])('reportsQueue_profile_%s_asksForReason', async (label, path, confirm) => {
+  serve([profileItem]);
+  let body: unknown;
+  server.use(
+    http.post(`${BASE}/api/admin/users/u-5/${path}`, async ({ request }) => {
+      body = await request.json();
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderApp('/admin/reports');
+  await userEvent.click(await screen.findByRole('button', { name: label }));
+  const dialog = await screen.findByRole('dialog');
+  // A profile has a person, not an author; both actions email them (ProfileActionedEvent).
+  expect(within(dialog).getByText('The person will get an email with your reason.')).toBeInTheDocument();
+  expect(within(dialog).queryByText('The author will get an email with your reason.')).not.toBeInTheDocument();
+  await userEvent.type(within(dialog).getByLabelText('Reason'), 'Inappropriate');
+  serve([]);
+  await userEvent.click(within(dialog).getByRole('button', { name: confirm }));
+  await waitFor(() => expect(body).toEqual({ reason: 'Inappropriate' }));
+  expect(await screen.findByText('No open reports.')).toBeInTheDocument();
+});
+
+test('reportsQueue_profile_photoChangedKeepsTheItemAndRefetches', async () => {
+  let lists = 0;
+  serve([profileItem]);
+  server.use(
+    http.get(`${BASE}/api/admin/reports`, () => {
+      lists++;
+      return HttpResponse.json(pageOf([profileItem]));
+    }),
+    http.post(`${BASE}/api/admin/users/u-5/remove-photo`, () =>
+      HttpResponse.json(
+        { status: 409, code: 'photo_changed', detail: 'The photo has changed since this report.' },
+        { status: 409 },
+      ),
+    ),
+  );
+  renderApp('/admin/reports');
+  await userEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.type(within(dialog).getByLabelText('Reason'), 'Bad');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Remove photo' }));
+  expect(await screen.findByText('The photo has changed since this report.')).toBeInTheDocument();
+  await waitFor(() => expect(lists).toBe(2));
+  expect(screen.getByText('@newname')).toBeInTheDocument();
+});
+
+test('reportsQueue_profile_404SaysAlreadyHandled', async () => {
+  let lists = 0;
+  serve([profileItem]);
+  server.use(
+    http.get(`${BASE}/api/admin/reports`, () => {
+      lists++;
+      return HttpResponse.json(pageOf(lists === 1 ? [profileItem] : []));
+    }),
+    http.post(`${BASE}/api/admin/users/u-5/reset-username`, () =>
+      HttpResponse.json({ status: 404, detail: 'none' }, { status: 404 }),
+    ),
+  );
+  renderApp('/admin/reports');
+  await userEvent.click(await screen.findByRole('button', { name: 'Reset username' }));
+  const dialog = await screen.findByRole('dialog');
+  await userEvent.type(within(dialog).getByLabelText('Reason'), 'Bad');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Reset username' }));
+  expect(await screen.findByText('This was already handled.')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByText('@newname')).not.toBeInTheDocument());
+});
+
+test('reportsQueue_profile_dismissRemovesTheItem', async () => {
+  serve([profileItem]);
+  let dismissed = false;
+  server.use(
+    http.post(`${BASE}/api/admin/reports/users/u-5/dismiss`, () => {
+      dismissed = true;
+      return new HttpResponse(null, { status: 204 });
+    }),
+  );
+  renderApp('/admin/reports');
+  await userEvent.click(await screen.findByRole('button', { name: 'Dismiss' }));
+  serve([]);
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Dismiss' }));
+  await waitFor(() => expect(dismissed).toBe(true));
+  expect(await screen.findByText('No open reports.')).toBeInTheDocument();
 });

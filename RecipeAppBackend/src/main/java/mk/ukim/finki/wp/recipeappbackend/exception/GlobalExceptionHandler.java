@@ -89,6 +89,14 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return problem;
     }
 
+    /** A refused follow or block: its own status with code invalid_follow, invalid_block or follow_limit. */
+    @ExceptionHandler(FollowException.class)
+    ProblemDetail handleFollow(FollowException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(ex.getStatus(), ex.getMessage());
+        problem.setProperty("code", ex.getCode());
+        return problem;
+    }
+
     /** A refused post: its own status with code invalid_post, invalid_recipe, post_limit or storage_full. */
     @ExceptionHandler(PostException.class)
     ProblemDetail handlePost(PostException ex) {
@@ -102,6 +110,39 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handlePostUnavailable(PostUnavailableException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, ex.getMessage());
         problem.setProperty("code", "unavailable");
+        return problem;
+    }
+
+    /** A username that is badly formed, reserved or taken: 400 with code "invalid_username" and a reason. */
+    @ExceptionHandler(InvalidUsernameException.class)
+    ProblemDetail handleInvalidUsername(InvalidUsernameException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setProperty("code", "invalid_username");
+        problem.setProperty("reason", ex.getReason());
+        return problem;
+    }
+
+    /** No username yet: 403 with code "username_required". */
+    @ExceptionHandler(UsernameRequiredException.class)
+    ProblemDetail handleUsernameRequired(UsernameRequiredException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setProperty("code", "username_required");
+        return problem;
+    }
+
+    /** A comment on the recipe or post of someone in a block with the commenter: 403 with code "comment_blocked". */
+    @ExceptionHandler(CommentBlockedException.class)
+    ProblemDetail handleCommentBlocked(CommentBlockedException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+        problem.setProperty("code", "comment_blocked");
+        return problem;
+    }
+
+    /** An avatar path that is not the caller's own uploaded image: 400 with code "invalid_avatar". */
+    @ExceptionHandler(InvalidAvatarException.class)
+    ProblemDetail handleInvalidAvatar(InvalidAvatarException ex) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, ex.getMessage());
+        problem.setProperty("code", "invalid_avatar");
         return problem;
     }
 
