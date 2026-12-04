@@ -527,6 +527,83 @@ test('feedItem_withoutUsername_showsPlaceholder', async () => {
   expect(screen.getByRole('link', { name: 'Plateful cook' })).toBeInTheDocument();
 });
 
+// --- A failed page keeps what is loaded and offers Retry ---
+
+test('nextPageFails_keepsLoadedPosts_andRetryLoadsMore', async () => {
+  let failNext = true;
+  server.use(
+    http.get(`${BASE}/api/posts/feed`, ({ request }) => {
+      if (!new URL(request.url).searchParams.has('cursor')) {
+        return HttpResponse.json({ items: [post(1)], nextCursor: 'c-1', session: '2026-11-08T12:00:00Z' });
+      }
+      if (failNext) {
+        failNext = false;
+        return new HttpResponse(null, { status: 500 });
+      }
+      return HttpResponse.json({ items: [post(2)], nextCursor: null, session: 'page-2-session' });
+    }),
+  );
+  renderApp('/feed');
+
+  await screen.findByText("Couldn't load more.");
+  expect(screen.getByText('Caption 1')).toBeInTheDocument();
+  expect(screen.queryByText("Couldn't load the feed.")).not.toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+  await screen.findByText('Caption 2');
+  expect(screen.getByText('Caption 1')).toBeInTheDocument();
+  expect(screen.queryByText("Couldn't load more.")).not.toBeInTheDocument();
+  expect(screen.getByText("You're all caught up.")).toBeInTheDocument();
+});
+
+test('emptyLoadedList_nextPageFails_showsErrorWithRetry_andLoadingWhileItRuns', async () => {
+  let calls = 0;
+  let release!: () => void;
+  const gate = new Promise<void>((r) => { release = r; });
+  server.use(
+    http.get(`${BASE}/api/posts/feed`, async ({ request }) => {
+      if (!new URL(request.url).searchParams.has('cursor')) {
+        return HttpResponse.json({ items: [], nextCursor: 'c-1', session: '2026-11-08T12:00:00Z' });
+      }
+      calls += 1;
+      if (calls === 1) return new HttpResponse(null, { status: 500 });
+      await gate;
+      return HttpResponse.json({ items: [post(9)], nextCursor: null, session: 'page-2-session' });
+    }),
+  );
+  renderApp('/feed');
+
+  await screen.findByText("Couldn't load the feed.");
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+  expect(await screen.findByRole('status')).toHaveTextContent('Loading…');
+  expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
+  release();
+  await screen.findByText('Caption 9');
+  expect(screen.queryByText("Couldn't load the feed.")).not.toBeInTheDocument();
+});
+
+test('firstPageFails_showsErrorWithRetry_thatLoadsTheFeed', async () => {
+  let fail = true;
+  server.use(
+    http.get(`${BASE}/api/posts/feed`, () => {
+      if (fail) {
+        fail = false;
+        return new HttpResponse(null, { status: 500 });
+      }
+      return HttpResponse.json({ items: [post(1)], nextCursor: null, session: '2026-11-08T12:00:00Z' });
+    }),
+  );
+  renderApp('/feed');
+
+  await screen.findByText("Couldn't load the feed.");
+  await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+  await screen.findByText('Caption 1');
+  expect(screen.queryByText("Couldn't load the feed.")).not.toBeInTheDocument();
+});
+
 // --- Tabs, follow and block in the feed (spec 6.1) ---
 
 /** Answers the feed per tab: `following=true` gets `following`, anything else gets `forYou`. */
@@ -710,7 +787,7 @@ test('block_removesThatAuthorsPostsInPlace_withoutRefetchingTheFeed', async () =
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByText('Block @ana?')).toBeInTheDocument();
   expect(within(dialog).getByText(
-    "They won't be able to see your posts, comments or profile, and you won't see theirs. They won't be told.",
+    "They won't be able to see your posts, comments or profile, and you won't see theirs. The exception is old comments on your own posts and recipes, which you can still delete. They won't be told.",
   )).toBeInTheDocument();
   await user.click(within(dialog).getByRole('button', { name: 'Block' }));
 

@@ -15,6 +15,14 @@ const PREFETCH_WITHIN = 3;
 const pillLink =
   'inline-flex min-h-11 items-center rounded-full bg-accent px-5 text-[15px] font-semibold text-on-accent transition-opacity hover:opacity-90';
 
+function RetryButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={pillLink}>
+      Retry
+    </button>
+  );
+}
+
 function Message({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <div className="flex h-full snap-start flex-col items-center justify-center gap-4 px-6 text-center text-on-stage">
@@ -88,7 +96,7 @@ function FeedStage({ tab, startPostId, signedIn, muted, onToggleMuted, followTou
 
   const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = feed;
   // Near the end, or with nothing loaded left (a block can take every loaded post out) while more pages remain.
-  // Not again after a failed page: the error shows instead of a retry loop.
+  // Not again after a failed page: "Couldn't load more" and a Retry button show instead of a retry loop.
   useEffect(() => {
     if (hasNextPage && !isFetchingNextPage && !isFetchNextPageError && active >= posts.length - PREFETCH_WITHIN) {
       void fetchNextPage();
@@ -137,9 +145,13 @@ function FeedStage({ tab, startPostId, signedIn, muted, onToggleMuted, followTou
 
   const commentsPost = posts.find((p) => p.id === commentsFor) ?? null;
 
+  const retryNextPage = () => void fetchNextPage();
+
   let body: ReactNode;
-  if (feed.isError) {
-    body = <Message>Couldn't load the feed.</Message>;
+  if (feed.isError && !feed.data) {
+    body = <Message action={<RetryButton onClick={() => void feed.refetch()} />}>Couldn't load the feed.</Message>;
+  } else if (posts.length === 0 && hasNextPage && isFetchNextPageError && !isFetchingNextPage) {
+    body = <Message action={<RetryButton onClick={retryNextPage} />}>Couldn't load the feed.</Message>;
   } else if (feed.isPending || (posts.length === 0 && hasNextPage)) {
     // Empty with more pages to come (e.g. a block emptied what was loaded): the effect above is fetching the next.
     body = <Message><span role="status">Loading…</span></Message>;
@@ -169,6 +181,14 @@ function FeedStage({ tab, startPostId, signedIn, muted, onToggleMuted, followTou
             onBlocked={() => onBlocked(post)}
           />
         ))}
+        {hasNextPage && isFetchingNextPage && isFetchNextPageError && (
+          <Message><span role="status">Loading…</span></Message>
+        )}
+        {hasNextPage && !isFetchingNextPage && isFetchNextPageError && (
+          <Message action={<RetryButton onClick={retryNextPage} />}>
+            <span role="alert">Couldn't load more.</span>
+          </Message>
+        )}
         {!hasNextPage && <Message>You're all caught up.</Message>}
       </>
     );
