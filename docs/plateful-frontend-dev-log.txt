@@ -6138,6 +6138,22 @@ Comment counts leave out hidden comments
     this.) Counts are still the same for every viewer.
   - Backend only. No migration, nothing to run.
 
+Hidden items come back when their reports are gone
+--------------------------------------------------
+  - What changed for you: a recipe, video or comment hidden by three
+    reports is shown again once the people who reported it have all deleted
+    their accounts and no open report is left. One open report left keeps it
+    hidden. Something an admin removed is gone for good and never comes back.
+  - How: accounts are deleted in Supabase (auth.users), and the database
+    removes that person's reports on its own (ON DELETE CASCADE), so the
+    backend never sees it. V19 adds a database trigger on content_reports
+    that runs after such a delete and clears hidden_at on the items left
+    with no open report.
+  - V19 is already live (the running backend applied it).
+  - Test: ReportedItemUnhideDbTest deletes throwaway accounts the way
+    Supabase does, inside a rolled-back transaction.
+
 Your manual steps
 -----------------
-  1. Restart the backend after merging so V18 runs.
+  1. Restart the backend after merging so V18 and V19 run (both may
+     already be live; a restart then changes nothing).
