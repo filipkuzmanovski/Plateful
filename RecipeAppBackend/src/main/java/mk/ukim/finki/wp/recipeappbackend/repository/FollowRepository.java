@@ -22,6 +22,10 @@ public interface FollowRepository extends JpaRepository<Follow, FollowId> {
 
     long countByIdFollowerId(UUID followerId);
 
+    /** Follower counts for several people in one query: rows of {followeeId, count}; people with none are absent. */
+    @Query("SELECT f.id.followeeId, COUNT(f) FROM Follow f WHERE f.id.followeeId IN :ids GROUP BY f.id.followeeId")
+    List<Object[]> countFollowersByIds(@Param("ids") Collection<UUID> ids);
+
     long countByIdFollowerIdAndCreatedAtAfter(UUID followerId, OffsetDateTime after);
 
     /** Removes the follow in both directions; returns the rows deleted (0 to 2). */

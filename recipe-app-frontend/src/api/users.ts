@@ -1,5 +1,5 @@
 import { api } from './client';
-import type { MyProfile, Page, Profile, RecipeDisplay } from '@/lib/types';
+import type { MyProfile, Page, Profile, RecipeDisplay, UserDisplay } from '@/lib/types';
 import { PAGE_SIZE } from './recipes';
 
 export interface Names { firstName: string; lastName: string; username: string; }
@@ -21,3 +21,8 @@ export const getUserRecipes = (id: string, page: number) =>
   api<Page<RecipeDisplay>>(
     `/api/users/${id}/recipes?page=${page}&size=${PAGE_SIZE}&sort=createdAt,desc&sort=id,asc`,
   );
+
+export interface UserSearchResult extends UserDisplay { followerCount: number; }
+/** People whose username contains the query (1 to 20 characters), at most 20, best match first. */
+export const searchUsers = (q: string) =>
+  api<UserSearchResult[]>(`/api/users/search?q=${encodeURIComponent(q)}`);

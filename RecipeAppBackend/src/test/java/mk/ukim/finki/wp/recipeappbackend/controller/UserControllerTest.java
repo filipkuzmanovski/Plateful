@@ -288,4 +288,26 @@ class UserControllerTest {
                 .content("{\"path\":\"p/a.webp\"}")).andExpect(status().isUnauthorized());
         mockMvc.perform(delete("/api/users/me/avatar")).andExpect(status().isUnauthorized());
     }
+
+    @Test
+    void searchIsPublic_andPassesTheViewerAndQuery() throws Exception {
+        UUID found = UUID.fromString("33333333-3333-3333-3333-333333333333");
+        when(userService.search(null, "fil")).thenReturn(java.util.List.of(
+                new mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserSearchResultDto(found, "Filip", null, 3)));
+
+        mockMvc.perform(get("/api/users/search").param("q", "fil"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(found.toString()))
+                .andExpect(jsonPath("$[0].username").value("Filip"))
+                .andExpect(jsonPath("$[0].followerCount").value(3))
+                .andExpect(jsonPath("$[0].firstName").doesNotExist());
+    }
+
+    @Test
+    void searchSignedIn_passesTheJwtViewer() throws Exception {
+        mockMvc.perform(get("/api/users/search").param("q", "fil").with(authed()))
+                .andExpect(status().isOk());
+
+        verify(userService).search(USER_ID, "fil");
+    }
 }

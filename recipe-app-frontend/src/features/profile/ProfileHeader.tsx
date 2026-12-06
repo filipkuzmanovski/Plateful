@@ -4,7 +4,7 @@ import type { UserDisplay } from '@/lib/types';
 import { Avatar, PLACEHOLDER_NAME } from './Avatar';
 import { userLabel } from './UserBadge';
 
-const followers = (n: number) => `${n} ${n === 1 ? 'follower' : 'followers'}`;
+export const followers = (n: number) => `${n} ${n === 1 ? 'follower' : 'followers'}`;
 
 /**
  * The serif banner shared by the profile pages: the photo (or initial) beside "@username", then

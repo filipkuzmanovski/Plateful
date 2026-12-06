@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -317,5 +318,44 @@ class UserServiceTest {
         assertThat(dto.blockedByMe()).isFalse();
         verify(followRepository, never()).existsById(any());
         verify(blockRepository, never()).existsById(any());
+    }
+
+    @Test
+    void searchTrimsTheQueryEscapesWildcardsAndAsksForAtMostTwentyPeople() {
+        when(blocks.viewerForQueries(me)).thenReturn(me);
+        when(userRepository.searchByUsername(any(), any(), any(), any())).thenReturn(java.util.List.of());
+
+        assertThat(service.search(me, "  A_b%c!  ")).isEmpty();
+
+        verify(userRepository).searchByUsername(eq("%a!_b!%c!!%"), eq("a!_b!%c!!%"), eq(me),
+                eq(org.springframework.data.domain.PageRequest.of(0, 20)));
+    }
+
+    @Test
+    void searchReturnsUsernameAvatarAndFollowerCountsFromOneGroupedQuery() {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        User ua = user(a, "Ann");
+        ua.setAvatarPath(a + "/x.webp");
+        when(blocks.viewerForQueries(null)).thenReturn(null);
+        when(userRepository.searchByUsername(any(), any(), any(), any())).thenReturn(java.util.List.of(ua, user(b, "Anna")));
+        when(followRepository.countFollowersByIds(any())).thenReturn(java.util.List.<Object[]>of(new Object[]{a, 2L}));
+
+        var result = service.search(null, "an");
+
+        assertThat(result).extracting("username", "followerCount").containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Ann", 2L), org.assertj.core.groups.Tuple.tuple("Anna", 0L));
+        assertThat(result.get(0).avatarUrl()).isEqualTo("https://x/avatars/" + a + "/x.webp");
+        assertThat(result.get(1).avatarUrl()).isNull();
+    }
+
+    @Test
+    void searchRejectsEmptyAndOverlongQueries() {
+        for (String q : new String[]{null, "", "   ", "a".repeat(21)}) {
+            assertThatThrownBy(() -> service.search(me, q))
+                    .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                    .hasMessageContaining("400");
+        }
+        assertThat(service.search(me, "a".repeat(20))).isEmpty();
     }
 }

@@ -6,6 +6,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.createDTO.UserCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.MyProfileDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeDisplayDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.ProfileDto;
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserSearchResultDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UsernameAvailabilityDto;
 import mk.ukim.finki.wp.recipeappbackend.security.CurrentUserId;
 import mk.ukim.finki.wp.recipeappbackend.security.OptionalCurrentUserId;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -81,6 +83,13 @@ public class UserController {
     @GetMapping("/username-available")
     public UsernameAvailabilityDto usernameAvailable(@RequestParam(required = false) String username) {
         return userService.checkAvailable(username);
+    }
+
+    /** People search by username; public. Answers 400 unless q is 1 to 20 characters after trimming. */
+    @GetMapping("/search")
+    public List<UserSearchResultDto> search(@OptionalCurrentUserId UUID viewerId,
+                                            @RequestParam(required = false) String q) {
+        return userService.search(viewerId, q);
     }
 
     @GetMapping("/{id}")

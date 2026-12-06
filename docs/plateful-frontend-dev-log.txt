@@ -6107,6 +6107,19 @@ Comment authors open their profile
     the feed, the link leaves the feed.
   - No backend change: comments already carried the author's id.
 
+People search
+-------------
+  - What changed for you: type something in the search box on the home page
+    and a "People" row appears above the recipes with up to eight people
+    whose username contains it (capitals ignored). Each shows the photo,
+    the username and "N followers", and opens that person's profile (you
+    open your own at /me). No matches, no row. Recipe search works as before.
+  - Names that start with what you typed come first, then alphabetical.
+    People you have blocked, or who blocked you, do not appear (admins see
+    everyone). Works signed out too.
+  - Backend: GET /api/users/search?q= (1 to 20 characters, else 400). No
+    migration, nothing to run.
+
 Your manual steps
 -----------------
   1. Restart the backend after merging so V18 runs.

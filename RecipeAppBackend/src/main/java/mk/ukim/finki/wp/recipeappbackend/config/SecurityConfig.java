@@ -56,6 +56,7 @@ public class SecurityConfig {
                         // Public reads: browsing content needs no account.
                         .requestMatchers(HttpMethod.GET,
                                 "/api/recipes/**",
+                                "/api/users/search",
                                 "/api/users/*",
                                 "/api/users/*/recipes",
                                 "/api/users/*/posts",

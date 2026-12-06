@@ -7,6 +7,9 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import org.springframework.data.domain.Pageable;
+
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -35,5 +38,26 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      */
     @Lock(LockModeType.PESSIMISTIC_READ)
     Optional<User> findForShareById(UUID id);
-}
 
+    /**
+     * People search: usernames containing the pattern, case-insensitive, those starting with it first, then
+     * alphabetical. {@code containsPattern} and {@code startsPattern} are LIKE patterns the caller built with
+     * {@code !} as the escape character (see UserService.likeEscape). Leaves out people with no username, and,
+     * when {@code blockViewer} is set, anyone in a block with that viewer either way. A null blockViewer matches
+     * no block row, so it filters nothing (admins, anonymous).
+     */
+    @Query("""
+            SELECT u FROM User u
+            WHERE u.username IS NOT NULL
+              AND lower(u.username) LIKE :containsPattern ESCAPE '!'
+              AND NOT EXISTS (SELECT 1 FROM Block b
+                              WHERE (b.id.blockerId = :blockViewer AND b.id.blockedId = u.id)
+                                 OR (b.id.blockedId = :blockViewer AND b.id.blockerId = u.id))
+            ORDER BY CASE WHEN lower(u.username) LIKE :startsPattern ESCAPE '!' THEN 0 ELSE 1 END,
+                     lower(u.username), u.id
+            """)
+    List<User> searchByUsername(@Param("containsPattern") String containsPattern,
+                                @Param("startsPattern") String startsPattern,
+                                @Param("blockViewer") UUID blockViewer,
+                                Pageable limit);
+}
