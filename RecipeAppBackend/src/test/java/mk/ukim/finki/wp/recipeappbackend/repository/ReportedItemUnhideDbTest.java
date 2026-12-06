@@ -19,14 +19,17 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 
 /**
- * Checks V19 against the real Postgres: a recipe, post or comment hidden by reports is shown again once the
- * reporters' accounts are deleted and it has no open report left; one that still has an open report stays
- * hidden, and an item an admin removed (Remove deletes the row) never comes back. Accounts are deleted the way
- * Supabase does it: a delete on auth.users, with search_path = auth, that cascades to users and content_reports.
+ * Checks V19 and V20 against the real Postgres: a recipe, post or comment hidden by reports is shown again once
+ * the reporters' accounts are deleted and it has no open report left; one that still has an open report stays
+ * hidden, and when an item's row is already gone (an admin's Remove deletes it) the trigger does nothing and does
+ * not fail. Most tests delete accounts from auth.users with Supabase Auth's search_path (auth), as this
+ * connection's role (postgres); that copies the search_path, not supabase_auth_admin's role. The role side is
+ * covered by a throwaway role with no rights on the items, created and dropped with the test transaction
+ * (supabase_auth_admin itself cannot be assumed from here), and by the V20 checks on the function.
  * <p>
- * Skips until the backend has applied V19 (Flyway is disabled here on purpose); once the history row exists it
- * must say success. Every write stays in the rolled-back test transaction, and no test assumes the tables are
- * empty: each looks only at its own fixture rows.
+ * Skips until the backend has applied V19 (V20 for the role tests; Flyway is disabled here on purpose); once a
+ * history row exists it must say success. Every write stays in the rolled-back test transaction, and no test
+ * assumes the tables are empty: each looks only at its own fixture rows.
  */
 @Tag("db")
 @EnabledIfEnvironmentVariable(named = "SUPABASE_DB_PASSWORD", matches = ".+")
@@ -89,7 +92,10 @@ class ReportedItemUnhideDbTest {
                 reporter, item, state);
     }
 
-    /** Deletes the accounts as Supabase Auth does: from auth.users, with its search_path, so it cascades. */
+    /**
+     * Deletes the accounts from auth.users with Supabase Auth's search_path, so it cascades to users and
+     * content_reports. Runs as this connection's role, not as supabase_auth_admin.
+     */
     private void deleteAccounts(List<UUID> ids) {
         String searchPath = jdbc.queryForObject("SELECT current_setting('search_path')", String.class);
         jdbc.execute("SET LOCAL search_path = auth");
@@ -189,8 +195,82 @@ class ReportedItemUnhideDbTest {
         assertThat(hidden("recipes", recipe)).isFalse();
     }
 
+    private void requireV20() {
+        List<Boolean> v20 = jdbc.queryForList(
+                "SELECT success FROM flyway_schema_history WHERE version = '20'", Boolean.class);
+        assumeTrue(!v20.isEmpty(), "V20 is not live yet: restart the backend so Flyway applies it");
+        assertThat(v20).as("V20 is in flyway_schema_history but did not succeed").containsOnly(true);
+    }
+
     @Test
-    void anItemAnAdminRemoved_neverComesBack() {
+    void theTriggerFunctionRunsAsItsOwner_whoOwnsTheItems_andAnonAndAuthenticatedCannotExecuteIt() {
+        requireV20();
+        String owner = jdbc.queryForObject("SELECT pg_get_userbyid(proowner) FROM pg_proc "
+                + "WHERE oid = 'public.unhide_items_without_open_reports()'::regprocedure", String.class);
+        assertThat(jdbc.queryForObject("SELECT prosecdef FROM pg_proc "
+                + "WHERE oid = 'public.unhide_items_without_open_reports()'::regprocedure", Boolean.class)).isTrue();
+        // the definer bypasses RLS on the items only as their owner, and only when RLS is not forced
+        List<String> notOwnedOrForced = jdbc.queryForList("""
+                SELECT c.relname FROM pg_class c
+                WHERE c.oid IN ('public.recipes'::regclass, 'public.posts'::regclass,
+                                'public.recipe_comments'::regclass, 'public.content_reports'::regclass)
+                  AND (pg_get_userbyid(c.relowner) <> ? OR c.relforcerowsecurity)
+                """, String.class, owner);
+        assertThat(notOwnedOrForced).isEmpty();
+        for (String role : List.of("anon", "authenticated")) {
+            assertThat(jdbc.queryForObject("SELECT has_function_privilege(?, "
+                    + "'public.unhide_items_without_open_reports()', 'EXECUTE')", Boolean.class, role))
+                    .as(role).isFalse();
+        }
+    }
+
+    /**
+     * Supabase Auth deletes as supabase_auth_admin, which has no rights on recipes, posts, comments or reports, and
+     * a trigger queued by a cascade runs as that outer role. A throwaway role in the same position (rights on
+     * users only, plus BYPASSRLS so its delete sees the row; only PUBLIC's EXECUTE on the function) deletes the
+     * reporters: the account deletion must succeed and the items be shown again. The role is created inside the
+     * rolled-back test transaction, so it never exists outside it.
+     */
+    @Test
+    void aDeletingRoleWithNoRightsOnTheItems_stillDeletesTheAccounts_andTheItemsAreShownAgain() {
+        requireV20();
+        UUID recipe = hiddenRecipe();
+        UUID post = hiddenPost();
+        UUID comment = hiddenCommentOn(hiddenRecipe());
+        List<UUID> reporters = newUsers(3);
+        for (UUID r : reporters) {
+            report(r, "recipe_id", recipe, "open");
+            report(r, "post_id", post, "open");
+            report(r, "comment_id", comment, "open");
+        }
+        String role = "plateful_unhide_test_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        jdbc.execute("CREATE ROLE " + role + " NOLOGIN BYPASSRLS");
+        jdbc.execute("GRANT " + role + " TO CURRENT_USER WITH SET TRUE");
+        jdbc.execute("GRANT USAGE ON SCHEMA public TO " + role);
+        jdbc.execute("GRANT SELECT, DELETE ON public.users TO " + role);
+        for (String table : List.of("public.recipes", "public.posts", "public.recipe_comments",
+                "public.content_reports")) {
+            assertThat(jdbc.queryForObject("SELECT has_table_privilege(?, ?, 'SELECT') "
+                    + "OR has_table_privilege(?, ?, 'UPDATE')", Boolean.class, role, table, role, table))
+                    .as(table).isFalse();
+        }
+
+        jdbc.execute("SET LOCAL ROLE " + role);
+        jdbc.execute("SET LOCAL search_path = auth");
+        for (UUID id : reporters) {
+            jdbc.update("DELETE FROM public.users WHERE id = ?", id);
+        }
+        jdbc.execute("RESET ROLE");
+        jdbc.execute("SET LOCAL search_path = public");
+
+        assertThat(rows("users", reporters.get(0))).isZero();
+        assertThat(hidden("recipes", recipe)).isFalse();
+        assertThat(hidden("posts", post)).isFalse();
+        assertThat(hidden("recipe_comments", comment)).isFalse();
+    }
+
+    @Test
+    void whenTheItemRowIsAlreadyGone_theTriggerDoesNothingAndDoesNotFail() {
         UUID recipe = hiddenRecipe();
         UUID post = hiddenPost();
         UUID parent = hiddenRecipe();

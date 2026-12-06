@@ -6149,11 +6149,23 @@ Hidden items come back when their reports are gone
     backend never sees it. V19 adds a database trigger on content_reports
     that runs after such a delete and clears hidden_at on the items left
     with no open report.
-  - V19 is already live (the running backend applied it).
-  - Test: ReportedItemUnhideDbTest deletes throwaway accounts the way
-    Supabase does, inside a rolled-back transaction.
+  - V20 fixes V19: Supabase deletes accounts as its own role
+    (supabase_auth_admin), which has no rights on recipes, posts or
+    comments, and the trigger ran as that role, so with V19 alone an
+    account deletion failed ("Database error deleting user"). The trigger
+    now runs as the database owner (SECURITY DEFINER). V19 and V20 are both
+    already live (the running backend applied them).
+  - Rarely, an admin's Remove and the deletion of an account that reported
+    the same item can collide; the database then cancels one of the two
+    and trying it again works. Nothing is left half done.
+  - Test: ReportedItemUnhideDbTest deletes throwaway accounts inside a
+    rolled-back transaction, including as a throwaway role with no rights
+    on the items (Supabase's own role cannot be used from a test).
 
 Your manual steps
 -----------------
-  1. Restart the backend after merging so V18 and V19 run (both may
+  1. Restart the backend after merging so V18, V19 and V20 run (they may
      already be live; a restart then changes nothing).
+  2. Once the backend has restarted with V20, delete a throwaway test
+     account from the Supabase dashboard (Authentication, Users) and
+     confirm the deletion succeeds.
