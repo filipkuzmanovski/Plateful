@@ -358,4 +358,15 @@ class UserServiceTest {
         }
         assertThat(service.search(me, "a".repeat(20))).isEmpty();
     }
+
+    @Test
+    void searchForAnAdminPassesNoBlockViewer_soBlockedPeopleShow() {
+        UUID admin = UUID.randomUUID();
+        when(blocks.viewerForQueries(admin)).thenReturn(null);
+        when(userRepository.searchByUsername(any(), any(), any(), any())).thenReturn(java.util.List.of());
+
+        service.search(admin, "bob");
+
+        verify(userRepository).searchByUsername(eq("%bob%"), eq("bob%"), eq((UUID) null), any());
+    }
 }

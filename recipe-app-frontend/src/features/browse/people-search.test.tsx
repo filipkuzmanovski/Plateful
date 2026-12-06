@@ -87,3 +87,13 @@ test('at most eight people are shown', async () => {
   await screen.findByRole('region', { name: 'People' });
   expect(screen.getAllByRole('link', { name: /cook\d+/ })).toHaveLength(8);
 });
+
+test('a query over 20 characters sends no people search and shows no People row', async () => {
+  const searched: string[] = [];
+  stub([person('u-2', 'Filip', 1)], searched);
+  renderApp(`/?q=${'a'.repeat(21)}`);
+
+  expect(await screen.findByText('Bruschetta Pork & Pasta')).toBeInTheDocument();
+  expect(searched).toEqual([]);
+  expect(screen.queryByRole('region', { name: 'People' })).not.toBeInTheDocument();
+});

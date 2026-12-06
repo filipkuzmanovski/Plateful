@@ -45,7 +45,7 @@ class UserSearchDbTest {
     }
 
     private List<UUID> search(String q, UUID blockViewer) {
-        String escaped = q.toLowerCase().replace("!", "!!").replace("%", "!%").replace("_", "!_");
+        String escaped = mk.ukim.finki.wp.recipeappbackend.service.UserService.likeEscape(q.toLowerCase());
         return users.searchByUsername("%" + escaped + "%", escaped + "%", blockViewer, PageRequest.of(0, 20))
                 .stream().map(User::getId).toList();
     }

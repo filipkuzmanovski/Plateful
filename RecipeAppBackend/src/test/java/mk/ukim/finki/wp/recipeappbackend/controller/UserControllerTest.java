@@ -310,4 +310,15 @@ class UserControllerTest {
 
         verify(userService).search(USER_ID, "fil");
     }
+
+    @Test
+    void searchWithAnEmptyOrTooLongQuery_answers400() throws Exception {
+        for (String q : new String[]{"", "   ", "a".repeat(21)}) {
+            when(userService.search(null, q)).thenThrow(new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.BAD_REQUEST, "Search for 1 to 20 characters."));
+
+            mockMvc.perform(get("/api/users/search").param("q", q))
+                    .andExpect(status().isBadRequest());
+        }
+    }
 }

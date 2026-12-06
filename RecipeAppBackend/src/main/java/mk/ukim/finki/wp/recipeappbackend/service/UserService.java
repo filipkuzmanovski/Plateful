@@ -200,7 +200,7 @@ public class UserService {
     }
 
     /** Makes {@code !}, {@code %} and {@code _} literal in a LIKE pattern that uses {@code !} as its escape. */
-    static String likeEscape(String s) {
+    public static String likeEscape(String s) {
         return s.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
