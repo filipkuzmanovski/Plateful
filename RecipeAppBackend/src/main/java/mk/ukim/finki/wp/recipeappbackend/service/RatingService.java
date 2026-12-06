@@ -2,15 +2,15 @@ package mk.ukim.finki.wp.recipeappbackend.service;
 
 import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
-import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeRatingCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeRatingDisplayDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
+import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeRatingCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeRating;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRatingRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
-import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
-import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;

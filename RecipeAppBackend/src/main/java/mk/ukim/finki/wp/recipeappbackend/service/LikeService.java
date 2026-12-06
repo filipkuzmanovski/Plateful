@@ -3,10 +3,10 @@ package mk.ukim.finki.wp.recipeappbackend.service;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.SavedItemDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
-import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
-import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
@@ -45,6 +45,7 @@ public class LikeService {
      * Idempotent. Only an approved recipe can be liked; the visibility rule picks the error otherwise. A recipe
      * deleted between the check and the insert inserts nothing, which is told apart from "already liked" here.
      */
+    @Transactional
     public void like(UUID userId, UUID recipeId) {
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipe", recipeId));
