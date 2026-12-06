@@ -6340,3 +6340,20 @@ Task 3 - reading notifications, and deleting old ones
   - Tests: 5 new in appShell.test.tsx (bell hidden signed out, shows count,
     no badge at zero, 9+ cap, phone menu item). appShell and admin tests pass,
     tsc -b clean.
+
+Task 5 - the notifications page
+-------------------------------
+  - What changed: a new page at /notifications (signed in only). Newest
+    first, each row shows the avatar, the sentence, how long ago, and a dot
+    plus a tinted background when unread. The whole row links to its target
+    (profile or /me, post, recipe, with ?comment= when it is about a comment).
+    Load more fetches the next page; rows repeated across pages by the
+    offset paging show once. Opening the page marks everything read once
+    (using the first row's createdAt exactly as the server sent it) and sets
+    the bell count to 0; rows keep their unread look until you leave.
+    Empty state and an error state with Retry.
+  - Files: src/features/notifications/NotificationsPage.tsx,
+    NotificationItem.tsx, notificationText.ts (text, links, relativeTime),
+    src/AppRoutes.tsx.
+  - Tests: notificationText.test.ts and notifications.test.tsx (29 with
+    appShell tests, all pass), tsc -b clean.

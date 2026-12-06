@@ -24,6 +24,7 @@ import NewCookbookPage from '@/features/cookbooks/NewCookbookPage';
 import MyProfilePage from '@/features/profile/MyProfilePage';
 import FollowListPage from '@/features/profile/FollowListPage';
 import PublicProfilePage from '@/features/profile/PublicProfilePage';
+import NotificationsPage from '@/features/notifications/NotificationsPage';
 import AboutPage from '@/features/content/AboutPage';
 import PrivacyPage from '@/features/content/PrivacyPage';
 import TermsPage from '@/features/content/TermsPage';
@@ -49,6 +50,7 @@ export default function AppRoutes() {
         <Route path="/me" element={<ProtectedRoute><MyProfilePage /></ProtectedRoute>} />
         <Route path="/me/followers" element={<ProtectedRoute key="followers"><FollowListPage kind="followers" /></ProtectedRoute>} />
         <Route path="/me/following" element={<ProtectedRoute key="following"><FollowListPage kind="following" /></ProtectedRoute>} />
+        <Route path="/notifications" element={<ProtectedRoute key="notifications"><NotificationsPage /></ProtectedRoute>} />
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
         <Route path="/complete-profile" element={<ProtectedRoute><CompleteProfilePage /></ProtectedRoute>} />
