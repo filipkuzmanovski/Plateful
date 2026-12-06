@@ -2,10 +2,10 @@ import { http, HttpResponse } from 'msw';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { server } from '@/test/server';
-import { renderApp } from '@/test/utils';
+import { renderApp, newTestQueryClient } from '@/test/utils';
 import { profileFixture } from '@/test/fixtures';
 import { expectNoEmoji } from '@/test/noEmoji';
-import type { Notification } from '@/api/notifications';
+import { notificationKeys, type Notification } from '@/api/notifications';
 
 const BASE = 'http://localhost:8080';
 
@@ -62,9 +62,12 @@ test('marksReadOnce', async () => {
   const reads: string[] = [];
   const first = note('a');
   handlers({ '0': { hasMore: true, items: [first, note('bb')] }, '1': { hasMore: false, items: [note('ccc')] } }, reads);
-  renderApp('/notifications');
+  const qc = newTestQueryClient();
+  renderApp('/notifications', qc);
   await screen.findAllByText('@ana followed you');
   await waitFor(() => expect(reads).toEqual([first.createdAt]));
+  await waitFor(() => expect(qc.getQueryData(notificationKeys.unread)).toBe(0));
+  expect(screen.getAllByTestId('unread-dot')).toHaveLength(2);
   await userEvent.click(screen.getByRole('button', { name: 'Load more' }));
   await waitFor(() => expect(screen.getAllByText('@ana followed you')).toHaveLength(3));
   expect(reads).toHaveLength(1);
@@ -82,9 +85,11 @@ test('loadMoreFetchesPage1 and de-duplicates a repeated row', async () => {
 });
 
 test('emptyState', async () => {
-  handlers({ '0': { hasMore: false, items: [] } });
+  const reads: string[] = [];
+  handlers({ '0': { hasMore: false, items: [] } }, reads);
   renderApp('/notifications');
   expect(await screen.findByText(/Nothing yet\. When people follow you or like, rate or comment on your posts and recipes, it shows up here\./)).toBeInTheDocument();
+  expect(reads).toHaveLength(0);
   expectNoEmoji();
 });
 
@@ -108,4 +113,23 @@ test('unreadDotOnlyOnUnread', async () => {
   renderApp('/notifications');
   await screen.findAllByText('@ana followed you');
   expect(screen.getAllByTestId('unread-dot')).toHaveLength(1);
+});
+
+test('a revisit marks read from the new first item, not the cached one', async () => {
+  const reads: string[] = [];
+  const old = note('a', { createdAt: '2026-12-05T10:00:00Z' });
+  const newer = note('bb', { createdAt: '2026-12-06T09:00:00Z' });
+  handlers({ '0': { hasMore: false, items: [old] } }, reads);
+  const qc = newTestQueryClient();
+  const first = renderApp('/notifications', qc);
+  await screen.findByText('@ana followed you');
+  await waitFor(() => expect(reads).toEqual([old.createdAt]));
+  first.unmount();
+
+  handlers({ '0': { hasMore: false, items: [newer, old] } }, reads);
+  renderApp('/notifications', qc);
+  await waitFor(() => expect(screen.getAllByText('@ana followed you')).toHaveLength(2));
+  await waitFor(() => expect(reads).toEqual([old.createdAt, newer.createdAt]));
+  await waitFor(() => expect(qc.getQueryData(notificationKeys.unread)).toBe(0));
+  expect(reads).toHaveLength(2);
 });

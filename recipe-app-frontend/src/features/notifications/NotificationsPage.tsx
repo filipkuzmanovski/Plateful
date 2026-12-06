@@ -18,7 +18,11 @@ export default function NotificationsPage() {
     getNextPageParam: (last, all) => (last.hasMore ? all.length : undefined),
     enabled: !!profile,
     refetchOnMount: 'always',
+    // Each visit starts clean (no rows or dots from an earlier visit), and nothing refetches mid-visit:
+    // a refetch would come back read: true and drop the unread look before the page is left.
+    gcTime: 0,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   // Offset paging: a row can repeat across pages when new notifications arrive.
@@ -38,7 +42,9 @@ export default function NotificationsPage() {
 
   // Once per page visit (a ref survives StrictMode's double effect and refetches), with the server's own time string.
   const marked = useRef(false);
-  const upTo = list.data?.pages[0]?.items[0]?.createdAt;
+  // Only from data fetched during this visit, never from a cached earlier one.
+  const fresh = list.isFetchedAfterMount && !list.isFetching;
+  const upTo = fresh ? list.data?.pages[0]?.items[0]?.createdAt : undefined;
   useEffect(() => {
     if (!upTo || marked.current) return;
     marked.current = true;
