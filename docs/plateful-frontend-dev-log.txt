@@ -6298,3 +6298,28 @@ Task 2 - the actions tell the notification writer
   - Tests: NotificationListenerTest (6) and new cases in the follow, comment,
     comment-reaction, post-like, recipe-like and rating service tests. All
     Mockito, no database.
+
+Task 3 - reading notifications, and deleting old ones
+-----------------------------------------------------
+  - What changed: three signed-in endpoints. GET /api/notifications?page=
+    gives 20 a page, newest first, with hasMore. GET
+    /api/notifications/unread-count gives the bell's number. POST
+    /api/notifications/read with { upTo } marks everything up to that time
+    read (204; 400 without upTo). None of them needs a username, so the bell
+    keeps working while someone picks one.
+  - Each item: id, type, createdAt, read, actor (id, username, avatarUrl, no
+    real names), othersCount, and target (kind USER, POST or RECIPE, id, and
+    where it applies the recipe title, the comment id and the first 80
+    characters of the comment). A comment like finds its post or recipe
+    through the comment.
+  - The list and the count leave out notifications whose (latest) person is
+    in a block with you either way, admins included, and notifications about
+    a comment hidden by reports. Only your own rows, ever.
+  - A daily job deletes notifications older than 90 days.
+  - Files: controller/NotificationController.java,
+    notification/NotificationService.java, NotificationRetentionJob.java,
+    repository/NotificationRepository.java, model/displayDTO/Notification*Dto,
+    UnreadCountDto, model/createDTO/MarkReadRequest.
+  - Tests: NotificationControllerTest (6), NotificationServiceTest (4),
+    NotificationRetentionJobTest (4), NotificationQueryDbTest (9, against the
+    real database, everything rolled back). All pass.
