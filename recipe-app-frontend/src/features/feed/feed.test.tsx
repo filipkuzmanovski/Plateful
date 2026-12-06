@@ -401,6 +401,36 @@ test('commentsOpenAsSheet_andUsePostEndpoints', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
+test('commentLink_opensTheStartPostsCommentsAndFindsTheCommentOnALaterPage', async () => {
+  stubFeed([post(1, { commentCount: 2 }), post(2)]);
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+  server.use(
+    http.get(`${BASE}/api/posts/p-1`, () => HttpResponse.json(post(1, { commentCount: 2 }))),
+    http.get(`${BASE}/api/posts/p-1/comments`, ({ request }) => {
+      const n = Number(new URL(request.url).searchParams.get('page') ?? 0);
+      const content = n === 0 ? [commentFixture({ id: 'c-1', body: 'First page' })] : [commentFixture({ id: 'c-9', body: 'Reported one' })];
+      return HttpResponse.json(pageOf(content, { number: n, totalPages: 2 }));
+    }),
+    http.get(`${BASE}/api/posts/p-1/comments/reactions/me`, () => HttpResponse.json({})),
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+  );
+  const { container } = renderApp('/posts/p-1?comment=c-9');
+  const sheet = await screen.findByRole('dialog', { name: /comments/i });
+  const item = (await within(sheet).findByText('Reported one')).closest('li')!;
+  await waitFor(() => expect(item).toHaveAttribute('data-highlighted', 'true'));
+  // The post is still first in the feed.
+  const order = [...container.querySelectorAll('article')].map((a) => a.getAttribute('aria-label'));
+  expect(order[0]).toBe('Video by @author1');
+});
+
+test('startPost_withoutACommentParam_keepsTheCommentsClosed', async () => {
+  stubFeed([post(1), post(2)]);
+  server.use(http.get(`${BASE}/api/posts/p-1`, () => HttpResponse.json(post(1))));
+  renderApp('/posts/p-1');
+  await screen.findByText('Caption 1');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 test('commentAuthor_opensTheirProfile_fromTheFeedSheet', async () => {
   stubFeed([post(1, { commentCount: 1 })]);
   server.use(

@@ -76,6 +76,8 @@ function EmptyFollowing() {
 interface StageProps {
   tab: FeedTab;
   startPostId: string | undefined;
+  /** From ?comment= on /posts/:id: the start post's comments open on it. */
+  focusCommentId: string | null;
   signedIn: boolean;
   muted: boolean;
   onToggleMuted: () => void;
@@ -84,11 +86,11 @@ interface StageProps {
 }
 
 /** One tab's list. Keyed by the tab, so a switch starts at the top with that tab's own list. */
-function FeedStage({ tab, startPostId, signedIn, muted, onToggleMuted, followTouched, onFollowTouched }: StageProps) {
+function FeedStage({ tab, startPostId, focusCommentId, signedIn, muted, onToggleMuted, followTouched, onFollowTouched }: StageProps) {
   const queryClient = useQueryClient();
   const feed = useFeed(startPostId, tab);
   const scroller = useRef<HTMLDivElement>(null);
-  const [commentsFor, setCommentsFor] = useState<string | null>(null);
+  const [commentsFor, setCommentsFor] = useState<string | null>(() => (startPostId && focusCommentId ? startPostId : null));
 
   const posts = useMemo(() => feed.data?.pages.flatMap((page) => page.items) ?? [], [feed.data]);
   const active = useActivePost(scroller, posts.length);
@@ -207,7 +209,11 @@ function FeedStage({ tab, startPostId, signedIn, muted, onToggleMuted, followTou
       <div ref={scroller} className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain">
         {body}
       </div>
-      {commentsPost && <FeedComments post={commentsPost} onClose={() => setCommentsFor(null)} />}
+      {commentsPost && <FeedComments
+          post={commentsPost}
+          onClose={() => setCommentsFor(null)}
+          focusCommentId={commentsPost.id === startPostId ? focusCommentId : null}
+        />}
     </>
   );
 }
@@ -241,6 +247,7 @@ export default function FeedPage() {
         key={tab}
         tab={tab}
         startPostId={startPostId}
+        focusCommentId={startPostId ? params.get('comment') : null}
         signedIn={signedIn}
         muted={muted}
         onToggleMuted={onToggleMuted}

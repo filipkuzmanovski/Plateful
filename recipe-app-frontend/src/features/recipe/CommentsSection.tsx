@@ -31,6 +31,9 @@ const actionClass =
   'inline-flex min-h-10 items-center gap-1 rounded-full px-3 text-[13px] font-medium text-ink-soft transition-colors';
 
 
+/** The element id of a comment, so a link can bring it into view. */
+const commentDomId = (id: string) => `comment-${id}`;
+
 function formatDate(iso: string | null) {
   if (!iso) return null;
   const d = new Date(iso);
@@ -110,6 +113,7 @@ export function CommentsSection({
   recipeOwnerId,
   reported,
   onVisibleIds,
+  focusCommentId,
 }: {
   /** What the comments belong to; it picks the endpoints. */
   target: ContentTarget;
@@ -119,6 +123,8 @@ export function CommentsSection({
   reported?: MyReports;
   /** Tells the page which comment ids are on screen, so it can ask which of them were reported. */
   onVisibleIds?: (ids: string[]) => void;
+  /** A comment to bring into view: pages load until it is found or the list ends. Not found: the list shows as usual. */
+  focusCommentId?: string | null;
 }) {
   const { status, profile } = useAuth();
   const [page, setPage] = useState(0);
@@ -128,6 +134,8 @@ export function CommentsSection({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | null>(null);
+  const [focusDone, setFocusDone] = useState<string | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const isRecipe = target.kind === 'recipe';
@@ -210,6 +218,27 @@ export function CommentsSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visibleKey]);
 
+  // Walk the pages until the focused comment is on screen or the list ends.
+  const data = query.data;
+  const settled = !query.isPlaceholderData;
+  useEffect(() => {
+    if (!focusCommentId || focusDone === focusCommentId || !data || !settled) return;
+    if (data.content.some((c) => c.id === focusCommentId)) {
+      setFocusDone(focusCommentId);
+      setHighlightedId(focusCommentId);
+      document.getElementById(commentDomId(focusCommentId))?.scrollIntoView?.({ block: 'center' });
+    } else if (data.page.number + 1 < data.page.totalPages) {
+      setPage(data.page.number + 1);
+    } else {
+      setFocusDone(focusCommentId);
+    }
+  }, [focusCommentId, focusDone, data, settled]);
+  useEffect(() => {
+    if (!highlightedId) return;
+    const timer = setTimeout(() => setHighlightedId(null), 2000);
+    return () => clearTimeout(timer);
+  }, [highlightedId]);
+
   if (query.isPending) return <Spinner />;
   if (query.isError) return <p className="text-[15px] text-danger">Couldn't load comments.</p>;
 
@@ -250,7 +279,12 @@ export function CommentsSection({
           const date = formatDate(comment.createdAt);
           const profileHref = isAuthor ? '/me' : `/users/${comment.user.id}`;
           return (
-            <li key={comment.id} className="flex gap-3 py-5">
+            <li
+              key={comment.id}
+              id={commentDomId(comment.id)}
+              data-highlighted={highlightedId === comment.id ? 'true' : undefined}
+              className={`flex gap-3 py-5 transition-colors motion-reduce:transition-none${highlightedId === comment.id ? ' bg-accent/15' : ''}`}
+            >
               {/* The avatar link is a pointer for the mouse only: the name link beside it carries the label. */}
               <Link to={profileHref} aria-hidden="true" tabIndex={-1} className="shrink-0 self-start">
                 <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" decorative />

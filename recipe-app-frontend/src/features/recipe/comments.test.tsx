@@ -208,3 +208,41 @@ test('a comment author opens their profile: others at /users/:id, my own at /me'
   expect(await screen.findByRole('heading', { name: '@bob_smith' })).toBeInTheDocument();
   expectNoEmoji();
 });
+
+function stubTwoPages() {
+  stubPage();
+  const asked: string[] = [];
+  server.use(
+    http.get(`${BASE}/api/recipes/r-1/comments`, ({ request }) => {
+      const n = Number(new URL(request.url).searchParams.get('page') ?? 0);
+      asked.push(String(n));
+      const content = n === 0 ? [commentFixture({ id: 'c-1', body: 'First page' })] : [commentFixture({ id: 'c-20', body: 'Second page' })];
+      return HttpResponse.json(pageOf(content, { number: n, totalPages: 2 }));
+    }),
+  );
+  return asked;
+}
+
+test('a comment link loads the page holding the comment and highlights it', async () => {
+  const asked = stubTwoPages();
+  const scrolled: string[] = [];
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+    scrolled.push(this.id);
+  });
+  renderApp('/recipes/r-1?comment=c-20');
+  const text = await screen.findByText('Second page');
+  const item = text.closest('li')!;
+  expect(item).toHaveAttribute('id', 'comment-c-20');
+  await vi.waitFor(() => expect(item).toHaveAttribute('data-highlighted', 'true'));
+  expect(asked).toEqual(['0', '1']);
+  expect(scrolled).toContain('comment-c-20');
+});
+
+test('a comment link to an unknown comment leaves the page as usual', async () => {
+  const asked = stubTwoPages();
+  renderApp('/recipes/r-1?comment=c-404');
+  await vi.waitFor(() => expect(asked).toEqual(['0', '1']));
+  expect(await screen.findByText('Second page')).toBeInTheDocument();
+  expect(screen.queryByText("Couldn't load comments.")).not.toBeInTheDocument();
+  expect(document.querySelector('[data-highlighted]')).toBeNull();
+});

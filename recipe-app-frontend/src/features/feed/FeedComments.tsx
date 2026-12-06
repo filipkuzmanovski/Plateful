@@ -6,7 +6,7 @@ import { CommentsSection } from '@/features/recipe/CommentsSection';
 import { useMyReports } from '@/features/reports/useMyReports';
 
 /** A post's comments: a sheet over the bottom of the screen on narrow screens, a side panel from `md` up. */
-export function FeedComments({ post, onClose }: { post: Post; onClose: () => void }) {
+export function FeedComments({ post, onClose, focusCommentId }: { post: Post; onClose: () => void; focusCommentId?: string | null }) {
   const [commentIds, setCommentIds] = useState<string[] | null>(null);
   const reports = useMyReports({ kind: 'post', id: post.id }, commentIds);
   return (
@@ -34,6 +34,7 @@ export function FeedComments({ post, onClose }: { post: Post; onClose: () => voi
               recipeOwnerId={post.authorId}
               reported={reports.data}
               onVisibleIds={setCommentIds}
+              focusCommentId={focusCommentId}
             />
           </div>
         </Dialog.Content>

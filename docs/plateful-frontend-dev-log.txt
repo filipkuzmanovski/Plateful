@@ -6208,6 +6208,19 @@ The video upload shows a percentage
     alongside without counting. The recipe form's video picker is
     unchanged and still says "Uploading video..." with no number.
 
+The admin Open link jumps to the comment
+----------------------------------------
+  - What changed for you: in the Reports queue, Open on a reported comment
+    now goes to /recipes/{id}?comment={commentId} (or /posts/{id}?comment=
+    {commentId}) and brings that comment into view with a short highlight
+    (about 2 seconds; no animation if the system asks for reduced motion).
+    On a post the comments panel opens by itself, with the post first in the
+    feed as before (parked in PART 25).
+  - How: the comments list loads further pages (same server calls) until the
+    comment is found or the list ends. If it is not found (removed, or gone
+    for good) the page just shows as usual. Hidden comments are in an
+    admin's list, so a hidden reported comment is found too.
+
 Your manual steps
 -----------------
   1. Restart the backend after merging so V18, V19, V20 and V21 run (they
