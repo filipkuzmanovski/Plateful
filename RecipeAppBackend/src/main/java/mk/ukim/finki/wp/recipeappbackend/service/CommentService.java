@@ -17,6 +17,9 @@ import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
@@ -54,6 +57,7 @@ public class CommentService {
     private final AvatarPaths avatarPaths;
     private final UsernameGuard usernameGuard;
     private final Blocks blocks;
+    private final ApplicationEventPublisher events;
 
     public CommentService(RecipeCommentRepository commentRepository,
                           CommentReactionRepository reactionRepository,
@@ -65,7 +69,8 @@ public class CommentService {
                           CommentParents parents,
                           AvatarPaths avatarPaths,
                           UsernameGuard usernameGuard,
-                          Blocks blocks) {
+                          Blocks blocks,
+                          ApplicationEventPublisher events) {
         this.commentRepository = commentRepository;
         this.reactionRepository = reactionRepository;
         this.recipeRepository = recipeRepository;
@@ -77,6 +82,7 @@ public class CommentService {
         this.avatarPaths = avatarPaths;
         this.usernameGuard = usernameGuard;
         this.blocks = blocks;
+        this.events = events;
     }
 
     @Transactional
@@ -89,6 +95,7 @@ public class CommentService {
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         RecipeComment saved = commentRepository.save(dto.toEntity(recipe, author));
+        notifyOwner(recipe.getUser(), NotificationType.RECIPE_COMMENT, userId, null, recipeId, saved.getId());
         return RecipeCommentDisplayDto.fromEntity(saved, 0, 0, avatarPaths); // brand new: no reactions yet
     }
 
@@ -103,7 +110,16 @@ public class CommentService {
         User author = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         RecipeComment saved = commentRepository.save(dto.toEntity(post, author));
+        notifyOwner(post.getUser(), NotificationType.POST_COMMENT, userId, postId, null, saved.getId());
         return RecipeCommentDisplayDto.fromEntity(saved, 0, 0, avatarPaths);
+    }
+
+    /** A new comment or reply tells the owner of the recipe or post; an imported recipe has no owner. */
+    private void notifyOwner(User owner, NotificationType type, UUID actorId, UUID postId, UUID recipeId,
+                             UUID commentId) {
+        if (owner != null && !owner.getId().equals(actorId)) {
+            events.publishEvent(new NotificationEvent(owner.getId(), type, actorId, postId, recipeId, commentId));
+        }
     }
 
     /**

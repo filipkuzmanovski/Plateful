@@ -10,6 +10,9 @@ import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.FollowRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -30,14 +33,17 @@ public class FollowService {
     private final UserRepository userRepository;
     private final UsernameGuard usernameGuard;
     private final AvatarPaths avatarPaths;
+    private final ApplicationEventPublisher events;
 
     public FollowService(FollowRepository followRepository, BlockRepository blockRepository,
-                         UserRepository userRepository, UsernameGuard usernameGuard, AvatarPaths avatarPaths) {
+                         UserRepository userRepository, UsernameGuard usernameGuard, AvatarPaths avatarPaths,
+                         ApplicationEventPublisher events) {
         this.followRepository = followRepository;
         this.blockRepository = blockRepository;
         this.userRepository = userRepository;
         this.usernameGuard = usernameGuard;
         this.avatarPaths = avatarPaths;
+        this.events = events;
     }
 
     /**
@@ -66,6 +72,7 @@ public class FollowService {
         Follow follow = new Follow();
         follow.setId(id);
         followRepository.save(follow);
+        events.publishEvent(new NotificationEvent(other, NotificationType.FOLLOW, me, null, null, null));
     }
 
     /** Idempotent. */

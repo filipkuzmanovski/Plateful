@@ -5,6 +5,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.SavedItemDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -26,13 +29,16 @@ public class LikeService {
     private final RecipeRepository recipeRepository;
     private final RecipeVisibility visibility;
     private final SavedRecipeService savedRecipeService;
+    private final ApplicationEventPublisher events;
 
     public LikeService(RecipeLikeRepository likeRepository, RecipeRepository recipeRepository,
-                       RecipeVisibility visibility, SavedRecipeService savedRecipeService) {
+                       RecipeVisibility visibility, SavedRecipeService savedRecipeService,
+                       ApplicationEventPublisher events) {
         this.likeRepository = likeRepository;
         this.recipeRepository = recipeRepository;
         this.visibility = visibility;
         this.savedRecipeService = savedRecipeService;
+        this.events = events;
     }
 
     /**
@@ -46,6 +52,11 @@ public class LikeService {
         int inserted = likeRepository.insertIgnore(userId, recipeId);
         if (inserted == 0 && !recipeRepository.existsById(recipeId)) {
             throw new ResourceNotFoundException("Recipe", recipeId);
+        }
+        // only a like that was really added tells the owner; an imported recipe has no owner
+        if (inserted > 0 && recipe.getUser() != null && !recipe.getUser().getId().equals(userId)) {
+            events.publishEvent(new NotificationEvent(recipe.getUser().getId(), NotificationType.RECIPE_LIKE,
+                    userId, null, recipeId, null));
         }
     }
 

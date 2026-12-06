@@ -21,6 +21,9 @@ import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRatingRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.SavedRecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.domain.Page;
@@ -39,6 +42,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class LikeServiceTest {
@@ -48,6 +52,7 @@ class LikeServiceTest {
     private RecipeRepository recipeRepository;
     private RecipeLikeRepository likeRepository;
     private LikeService service;
+    private ApplicationEventPublisher events;
 
     private final UUID user = UUID.randomUUID();
     private final UUID recipeId = UUID.randomUUID();
@@ -73,7 +78,8 @@ class LikeServiceTest {
                 mock(NutritionEstimates.class), usernameGuard, mock(Blocks.class));
         SavedRecipeService saved = new SavedRecipeService(mock(SavedRecipeRepository.class), recipeRepository,
                 recipeService, visibility);
-        service = new LikeService(likeRepository, recipeRepository, visibility, saved);
+        events = mock(ApplicationEventPublisher.class);
+        service = new LikeService(likeRepository, recipeRepository, visibility, saved, events);
     }
 
     private Recipe recipe(UUID id, RecipeStatus status) {
@@ -189,5 +195,52 @@ class LikeServiceTest {
         when(likeRepository.findAllRecipeIdsByUserId(user)).thenReturn(List.of(recipeId));
 
         assertThat(service.ids(user)).containsExactly(recipeId);
+    }
+
+    private Recipe ownedBy(UUID ownerId) {
+        return Recipe.builder().id(recipeId).title("Soup").status(RecipeStatus.APPROVED).everApproved(true)
+                .user(User.builder().id(ownerId).build()).build();
+    }
+
+    @Test
+    void like_newLike_publishesARecipeLikeEventForTheOwner() {
+        UUID owner = UUID.randomUUID();
+        when(recipeRepository.findById(recipeId)).thenReturn(Optional.of(ownedBy(owner)));
+        when(likeRepository.insertIgnore(user, recipeId)).thenReturn(1);
+
+        service.like(user, recipeId);
+
+        verify(events).publishEvent(new NotificationEvent(owner, NotificationType.RECIPE_LIKE, user, null, recipeId, null));
+    }
+
+    @Test
+    void like_alreadyLiked_publishesNothing() {
+        when(recipeRepository.findById(recipeId)).thenReturn(Optional.of(ownedBy(UUID.randomUUID())));
+        when(likeRepository.insertIgnore(user, recipeId)).thenReturn(0);
+        when(recipeRepository.existsById(recipeId)).thenReturn(true);
+
+        service.like(user, recipeId);
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void like_ownRecipe_publishesNothing() {
+        when(recipeRepository.findById(recipeId)).thenReturn(Optional.of(ownedBy(user)));
+        when(likeRepository.insertIgnore(user, recipeId)).thenReturn(1);
+
+        service.like(user, recipeId);
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void like_recipeWithoutOwner_publishesNothing() {
+        when(recipeRepository.findById(recipeId)).thenReturn(Optional.of(recipe(recipeId, RecipeStatus.APPROVED)));
+        when(likeRepository.insertIgnore(user, recipeId)).thenReturn(1);
+
+        service.like(user, recipeId);
+
+        verifyNoInteractions(events);
     }
 }

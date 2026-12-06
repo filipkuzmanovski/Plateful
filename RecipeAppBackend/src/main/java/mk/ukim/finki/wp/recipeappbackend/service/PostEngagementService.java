@@ -10,6 +10,9 @@ import mk.ukim.finki.wp.recipeappbackend.repository.PostLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostSaveRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostViewRepository;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -35,6 +38,7 @@ public class PostEngagementService {
     private final PostVisibility visibility;
     private final PostService postService;
     private final Blocks blocks;
+    private final ApplicationEventPublisher events;
 
     public PostEngagementService(PostRepository postRepository,
                                  PostLikeRepository likeRepository,
@@ -42,7 +46,8 @@ public class PostEngagementService {
                                  PostViewRepository viewRepository,
                                  PostVisibility visibility,
                                  PostService postService,
-                                 Blocks blocks) {
+                                 Blocks blocks,
+                                 ApplicationEventPublisher events) {
         this.postRepository = postRepository;
         this.likeRepository = likeRepository;
         this.saveRepository = saveRepository;
@@ -50,6 +55,7 @@ public class PostEngagementService {
         this.visibility = visibility;
         this.postService = postService;
         this.blocks = blocks;
+        this.events = events;
     }
 
     /** Records that the user saw the post; an existing view keeps its first seen_at. */
@@ -59,8 +65,13 @@ public class PostEngagementService {
     }
 
     public void like(UUID userId, UUID postId) {
-        requireLive(userId, postId);
-        likeRepository.insertIfAbsent(userId, postId);
+        Post post = requireLive(userId, postId);
+        int inserted = likeRepository.insertIfAbsent(userId, postId);
+        // only a like that was really added tells the author; liking again changes nothing
+        if (inserted > 0 && post.getUser() != null && !post.getUser().getId().equals(userId)) {
+            events.publishEvent(new NotificationEvent(post.getUser().getId(), NotificationType.POST_LIKE,
+                    userId, postId, null, null));
+        }
     }
 
     public void unlike(UUID userId, UUID postId) {
@@ -105,8 +116,9 @@ public class PostEngagementService {
         return new PageImpl<>(postService.toDtos(page.getContent(), viewerId), pageable, page.getTotalElements());
     }
 
-    private void requireLive(UUID userId, UUID postId) {
+    private Post requireLive(UUID userId, UUID postId) {
         Post post = postRepository.findById(postId).orElseThrow(() -> new ResourceNotFoundException("Post", postId));
         visibility.requireLiveForInteraction(post, userId);
+        return post;
     }
 }

@@ -82,11 +82,13 @@ class InteractionReviewGuardTest {
                 visibility, postVisibility, blocks);
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
                 postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard,
-                blocks);
+                blocks, mock(org.springframework.context.ApplicationEventPublisher.class));
         ratingService = new RatingService(ratingRepository, recipeRepository, visibility,
-                new AvatarPaths("https://x/avatars"), usernameGuard, blocks);
+                new AvatarPaths("https://x/avatars"), usernameGuard, blocks,
+                mock(org.springframework.context.ApplicationEventPublisher.class));
         reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents,
-                new AvatarPaths("https://x/avatars"), usernameGuard, blocks);
+                new AvatarPaths("https://x/avatars"), usernameGuard, blocks,
+                mock(org.springframework.context.ApplicationEventPublisher.class));
 
         pending = recipe(RecipeStatus.PENDING, false);
         pendingAfterApproval = recipe(RecipeStatus.PENDING, true);

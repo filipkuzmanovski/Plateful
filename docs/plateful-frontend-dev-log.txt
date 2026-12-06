@@ -6275,3 +6275,26 @@ Task 1 - the notifications table and the writer
     to start until V22 is live, with "missing table [notifications]": the
     schema check runs before any test can skip. Restarting the backend
     applies V22 and fixes that.
+
+Task 2 - the actions tell the notification writer
+-------------------------------------------------
+  - What changed: following someone, commenting on a post or recipe, liking a
+    post or recipe, rating a recipe for the first time and liking a comment
+    now write a notification for the person it concerns, once the action has
+    been saved. Nothing reads them yet (Task 3), so nothing shows in the app.
+  - Only something really new tells anyone: liking again, following again,
+    changing a rating, switching a comment from like to dislike, or a dislike
+    do not. Switching a dislike over to a like does.
+  - Nobody is told about their own action, or about a dataset recipe (no
+    owner). A block between the two people, either way, drops the
+    notification. Admins get no exemption here.
+  - A failed write never fails the like, comment or follow: it is logged as a
+    warning with the kind and ids only.
+  - A comment like carries only the comment id, so likes on different
+    comments of one post stay separate rows.
+  - Files: notification/NotificationEvent.java, NotificationListener.java;
+    FollowService, CommentService, PostEngagementService, LikeService,
+    RatingService, ReactionService (each takes an event publisher).
+  - Tests: NotificationListenerTest (6) and new cases in the follow, comment,
+    comment-reaction, post-like, recipe-like and rating service tests. All
+    Mockito, no database.

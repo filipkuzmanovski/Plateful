@@ -9,6 +9,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeRating;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRatingRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -32,19 +35,22 @@ public class RatingService {
     private final AvatarPaths avatarPaths;
     private final UsernameGuard usernameGuard;
     private final Blocks blocks;
+    private final ApplicationEventPublisher events;
 
     public RatingService(RecipeRatingRepository ratingRepository,
                          RecipeRepository recipeRepository,
                          RecipeVisibility visibility,
                          AvatarPaths avatarPaths,
                          UsernameGuard usernameGuard,
-                         Blocks blocks) {
+                         Blocks blocks,
+                         ApplicationEventPublisher events) {
         this.ratingRepository = ratingRepository;
         this.recipeRepository = recipeRepository;
         this.visibility = visibility;
         this.avatarPaths = avatarPaths;
         this.usernameGuard = usernameGuard;
         this.blocks = blocks;
+        this.events = events;
     }
 
     /**
@@ -57,8 +63,15 @@ public class RatingService {
     @Transactional
     public void rate(UUID userId, UUID recipeId, RecipeRatingCreateDto dto) {
         usernameGuard.require(userId);
-        visibility.requireApprovedForInteraction(findRecipe(recipeId), userId);
+        Recipe recipe = findRecipe(recipeId);
+        visibility.requireApprovedForInteraction(recipe, userId);
+        boolean first = ratingRepository.findByRecipeIdAndUserId(recipeId, userId).isEmpty();
         ratingRepository.upsertRating(recipeId, userId, dto.rating());
+        // only a person's first rating of the recipe tells the owner; changing it later does not
+        if (first && recipe.getUser() != null && !recipe.getUser().getId().equals(userId)) {
+            events.publishEvent(new NotificationEvent(recipe.getUser().getId(), NotificationType.RECIPE_RATING,
+                    userId, null, recipeId, null));
+        }
     }
 
     /** Lets the UI pre-fill the caller's stars on the recipe page. */

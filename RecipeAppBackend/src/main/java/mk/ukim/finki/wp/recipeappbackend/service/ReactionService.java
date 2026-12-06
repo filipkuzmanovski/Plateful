@@ -9,6 +9,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeCommentRepository;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -33,6 +36,7 @@ public class ReactionService {
     private final AvatarPaths avatarPaths;
     private final UsernameGuard usernameGuard;
     private final Blocks blocks;
+    private final ApplicationEventPublisher events;
 
     public ReactionService(CommentReactionRepository reactionRepository,
                            RecipeCommentRepository commentRepository,
@@ -40,7 +44,8 @@ public class ReactionService {
                            CommentParents parents,
                            AvatarPaths avatarPaths,
                            UsernameGuard usernameGuard,
-                           Blocks blocks) {
+                           Blocks blocks,
+                           ApplicationEventPublisher events) {
         this.reactionRepository = reactionRepository;
         this.commentRepository = commentRepository;
         this.visibility = visibility;
@@ -48,6 +53,7 @@ public class ReactionService {
         this.avatarPaths = avatarPaths;
         this.usernameGuard = usernameGuard;
         this.blocks = blocks;
+        this.events = events;
     }
 
     /**
@@ -63,7 +69,16 @@ public class ReactionService {
         if (comment.getHiddenAt() != null) {
             throw new ForbiddenOperationException("A hidden comment can't take reactions");
         }
+        // a like that was not already a like: a new like, or a dislike switched over
+        boolean becomesLike = dto.isLike()
+                && !reactionRepository.findByCommentIdAndUserId(commentId, userId)
+                        .map(r -> r.isLike()).orElse(false);
         reactionRepository.upsertReaction(commentId, userId, dto.isLike());
+        if (becomesLike && comment.getUser() != null && !comment.getUser().getId().equals(userId)) {
+            // the comment id alone: a post or recipe id would merge the grouped rows of one post's comments
+            events.publishEvent(new NotificationEvent(comment.getUser().getId(), NotificationType.COMMENT_LIKE,
+                    userId, null, null, commentId));
+        }
     }
 
     /** Un-react (clicking the same button again in the UI). */
