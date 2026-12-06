@@ -209,11 +209,13 @@ function FeedStage({ tab, startPostId, focusCommentId, signedIn, muted, onToggle
       <div ref={scroller} className="h-full snap-y snap-mandatory overflow-y-auto overscroll-contain">
         {body}
       </div>
-      {commentsPost && <FeedComments
+      {commentsPost && (
+        <FeedComments
           post={commentsPost}
           onClose={() => setCommentsFor(null)}
           focusCommentId={commentsPost.id === startPostId ? focusCommentId : null}
-        />}
+        />
+      )}
     </>
   );
 }

@@ -242,7 +242,18 @@ test('a comment link to an unknown comment leaves the page as usual', async () =
   const asked = stubTwoPages();
   renderApp('/recipes/r-1?comment=c-404');
   await vi.waitFor(() => expect(asked).toEqual(['0', '1']));
-  expect(await screen.findByText('Second page')).toBeInTheDocument();
+  expect(await screen.findByText('First page')).toBeInTheDocument();
+  expect(screen.queryByText('Second page')).not.toBeInTheDocument();
   expect(screen.queryByText("Couldn't load comments.")).not.toBeInTheDocument();
   expect(document.querySelector('[data-highlighted]')).toBeNull();
+});
+
+test('the highlight is removed after two seconds', async () => {
+  stubTwoPages();
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+  renderApp('/recipes/r-1?comment=c-20');
+  const item = (await screen.findByText('Second page')).closest('li')!;
+  await vi.waitFor(() => expect(item).toHaveAttribute('data-highlighted', 'true'));
+  // The highlight timer is a real 2 s one, started when the comment was found.
+  await vi.waitFor(() => expect(item).not.toHaveAttribute('data-highlighted'), { timeout: 4000 });
 });

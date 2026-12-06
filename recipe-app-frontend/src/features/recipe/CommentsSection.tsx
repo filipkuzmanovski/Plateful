@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { MessageCircle, Pencil, ShieldX, ThumbsDown, ThumbsUp, Trash2, type LucideIcon } from 'lucide-react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -135,6 +135,7 @@ export function CommentsSection({
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [reasonError, setReasonError] = useState<string | null>(null);
   const [focusDone, setFocusDone] = useState<string | null>(null);
+  const walkStart = useRef<number | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
@@ -228,9 +229,13 @@ export function CommentsSection({
       setHighlightedId(focusCommentId);
       document.getElementById(commentDomId(focusCommentId))?.scrollIntoView?.({ block: 'center' });
     } else if (data.page.number + 1 < data.page.totalPages) {
+      walkStart.current ??= data.page.number;
       setPage(data.page.number + 1);
     } else {
+      // Not found: back to the page the walk started from, so the list shows as usual.
       setFocusDone(focusCommentId);
+      if (walkStart.current !== null) setPage(walkStart.current);
+      walkStart.current = null;
     }
   }, [focusCommentId, focusDone, data, settled]);
   useEffect(() => {
