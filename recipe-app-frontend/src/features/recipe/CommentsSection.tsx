@@ -290,7 +290,7 @@ export function CommentsSection({
                   )}
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-1 -ml-2.5">
-                  {!comment.hidden && (
+                  {!comment.hidden && !comment.authorInBlock && (
                     <ReactionButtons
                       comment={comment}
                       target={target}
@@ -318,7 +318,7 @@ export function CommentsSection({
                       Delete
                     </button>
                   )}
-                  {status === 'ready' && !isAuthor && !comment.hidden && (
+                  {status === 'ready' && !isAuthor && !comment.hidden && !comment.authorInBlock && (
                     <ReportButton
                       variant="inline"
                       title="Report this comment"

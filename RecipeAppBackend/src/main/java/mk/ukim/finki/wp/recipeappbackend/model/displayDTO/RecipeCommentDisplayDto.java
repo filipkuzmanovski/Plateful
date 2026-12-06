@@ -15,6 +15,8 @@ import java.util.UUID;
  * parameters rather than deriving them from the entity alone. The service
  * layer computes them (one GROUP BY query per page of comments, not one
  * query per comment) and passes them in here.
+ * authorInBlock is true when the viewer (not an admin) is in a block with the comment's author; the owner of the
+ * recipe or post still sees such a comment, but it takes no Like, Dislike or Report (they answer 404), only Delete.
  * hidden is true when reports hid the comment; only its author and admins are ever sent one (spec 3.2).
  */
 public record RecipeCommentDisplayDto(
@@ -24,10 +26,16 @@ public record RecipeCommentDisplayDto(
         long likeCount,
         long dislikeCount,
         OffsetDateTime createdAt,
-        boolean hidden
+        boolean hidden,
+        boolean authorInBlock
 ) {
     public static RecipeCommentDisplayDto fromEntity(RecipeComment comment, long likeCount, long dislikeCount,
                                                      AvatarPaths avatarPaths) {
+        return fromEntity(comment, likeCount, dislikeCount, avatarPaths, false);
+    }
+
+    public static RecipeCommentDisplayDto fromEntity(RecipeComment comment, long likeCount, long dislikeCount,
+                                                     AvatarPaths avatarPaths, boolean authorInBlock) {
         return new RecipeCommentDisplayDto(
                 comment.getId(),
                 UserDisplayDto.of(comment.getUser(), avatarPaths),
@@ -35,7 +43,8 @@ public record RecipeCommentDisplayDto(
                 likeCount,
                 dislikeCount,
                 comment.getCreatedAt(),
-                comment.getHiddenAt() != null
+                comment.getHiddenAt() != null,
+                authorInBlock
         );
     }
 }

@@ -128,6 +128,28 @@ test("someone else's comment shows no Edit, and Delete only when I own the recip
   expect(within(item).getByRole('button', { name: /delete/i })).toBeInTheDocument();
 });
 
+test("a comment by someone in a block with me, on my own recipe: Delete stays, no Like, Dislike or Report", async () => {
+  stubPage({
+    comments: [
+      commentFixture({ id: 'c-1', user: otherUser, body: 'From a blocked person', authorInBlock: true }),
+      commentFixture({ id: 'c-2', user: otherUser, body: 'From anyone else' }),
+    ],
+    recipeUser: { ...profileFixture },
+  });
+  renderApp('/recipes/r-1');
+  const blocked = (await screen.findByText('From a blocked person')).closest('li')!;
+  const normal = (await screen.findByText('From anyone else')).closest('li')!;
+  expect(within(blocked).getByRole('button', { name: /delete/i })).toBeInTheDocument();
+  expect(within(blocked).queryByRole('button', { name: /^like comment$/i })).not.toBeInTheDocument();
+  expect(within(blocked).queryByRole('button', { name: /^dislike comment$/i })).not.toBeInTheDocument();
+  expect(within(blocked).queryByRole('button', { name: /report/i })).not.toBeInTheDocument();
+  // Control: the same comment without the flag keeps all three.
+  expect(within(normal).getByRole('button', { name: /^like comment$/i })).toBeInTheDocument();
+  expect(within(normal).getByRole('button', { name: /^dislike comment$/i })).toBeInTheDocument();
+  expect(within(normal).getByRole('button', { name: /report/i })).toBeInTheDocument();
+  expectNoEmoji();
+});
+
 test('my hidden comment shows no Edit and no reactions, but still Delete', async () => {
   stubPage({ comments: [commentFixture({ hidden: true })] });
   renderApp('/recipes/r-1');

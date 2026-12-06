@@ -4,6 +4,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.BlockId;
 import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -52,5 +55,23 @@ public class Blocks {
             return null;
         }
         return viewerId;
+    }
+
+    /**
+     * Which of {@code otherIds} are in a block with the viewer, either direction, in one query. Empty for anonymous
+     * and admin viewers, like {@link #between}; the viewer is never in the result.
+     */
+    public Set<UUID> inBlockWith(UUID viewerId, Collection<UUID> otherIds) {
+        Set<UUID> result = new HashSet<>();
+        if (viewerId == null || otherIds.isEmpty() || recipeVisibility.isAdmin(viewerId)) {
+            return result;
+        }
+        for (var block : blockRepository.findBetweenViewerAndAny(viewerId, otherIds)) {
+            UUID blocker = block.getId().getBlockerId();
+            UUID blocked = block.getId().getBlockedId();
+            result.add(blocker.equals(viewerId) ? blocked : blocker);
+        }
+        result.remove(viewerId);
+        return result;
     }
 }

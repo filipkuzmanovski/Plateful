@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.UUID;
 
 public interface BlockRepository extends JpaRepository<Block, BlockId> {
@@ -28,4 +30,12 @@ public interface BlockRepository extends JpaRepository<Block, BlockId> {
             ORDER BY b.createdAt DESC, u.id
             """, countQuery = "SELECT COUNT(b) FROM Block b WHERE b.id.blockerId = :blockerId")
     Page<User> findBlockedBy(@Param("blockerId") UUID blockerId, Pageable pageable);
+
+    /** The blocks, either direction, between {@code viewerId} and any of {@code otherIds}: one query for a page. */
+    @Query("""
+            SELECT b FROM Block b
+            WHERE (b.id.blockerId = :viewerId AND b.id.blockedId IN :otherIds)
+               OR (b.id.blockedId = :viewerId AND b.id.blockerId IN :otherIds)
+            """)
+    List<Block> findBetweenViewerAndAny(@Param("viewerId") UUID viewerId, @Param("otherIds") Collection<UUID> otherIds);
 }
