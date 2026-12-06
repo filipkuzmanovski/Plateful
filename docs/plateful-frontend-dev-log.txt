@@ -6077,3 +6077,167 @@ Not checked automatically
   - The DbTests (Following feed, blocks in both directions, V17 constraints)
     were run only by the controller, against the live database.
   - Backend tests were not run by the frontend task.
+
+
+
+################################################################################
+################################################################################
+ PART 28 — SOCIAL POLISH
+ Branch: fix/social-polish
+################################################################################
+################################################################################
+
+Usernames keep their capitals
+-----------------------------
+  - What changed for you: a username now shows exactly as typed. "Filip"
+    stays "Filip" on posts, comments and profiles. Before, every name was
+    forced to lower case.
+  - "Filip" and "filip" are still the same name: nobody else can take the
+    other spelling, reserved names (Admin, ADMIN) and names an admin reset
+    stay blocked in any case. You may change only the capitals of your own
+    name (filip to Filip).
+  - Existing names are all lower case and keep working unchanged.
+
+Comment authors open their profile
+----------------------------------
+  - What changed for you: on recipe comments and on the comments sheet over
+    a feed video, the author's avatar and name are now links to that
+    person's profile (your own comment goes to your own profile). A comment
+    by someone with no username shows "Plateful cook" and still links. From
+    the feed, the link leaves the feed.
+  - No backend change: comments already carried the author's id.
+
+People search
+-------------
+  - What changed for you: type something in the search box on the home page
+    and a "People" row appears above the recipes with up to eight people
+    whose username contains it (capitals ignored). Each shows the photo,
+    the username and "N followers", and opens that person's profile (you
+    open your own at /me). No matches, no row. Recipe search works as before.
+  - Names that start with what you typed come first, then alphabetical.
+    People you have blocked, or who blocked you, do not appear (admins see
+    everyone). Works signed out too.
+  - Backend: GET /api/users/search?q= (1 to 20 characters, else 400). No
+    migration, nothing to run.
+
+Blocked authors' comments on your own content
+---------------------------------------------
+  - What changed for you: on your own recipe or video, a comment by
+    someone in a block with you (either direction) still shows, so you can
+    delete it, but it no longer has Like, Dislike or Report buttons (those
+    never worked on it). Admins and signed-out visitors are unaffected.
+  - Backend: comments carry authorInBlock, worked out with one query per
+    page of comments. No migration, nothing to run.
+
+Comment counts leave out hidden comments
+----------------------------------------
+  - What changed for you: the comment number on recipe cards, on the recipe
+    page and in the "most comments" browse order now counts only shown
+    comments. A comment hidden by three reports stops counting, and counts
+    again if an admin dismisses the reports. (The video overlay already did
+    this.) Counts are still the same for every viewer.
+  - Backend only. No migration, nothing to run.
+
+Hidden items come back when their reports are gone
+--------------------------------------------------
+  - What changed for you: a recipe, video or comment hidden by three
+    reports is shown again once the people who reported it have all deleted
+    their accounts and no open report is left. One open report left keeps it
+    hidden. Something an admin removed is gone for good and never comes back.
+  - How: accounts are deleted in Supabase (auth.users), and the database
+    removes that person's reports on its own (ON DELETE CASCADE), so the
+    backend never sees it. V19 adds a database trigger on content_reports
+    that runs after such a delete and clears hidden_at on the items left
+    with no open report.
+  - V20 fixes V19: Supabase deletes accounts as its own role
+    (supabase_auth_admin), which has no rights on recipes, posts or
+    comments, and the trigger ran as that role, so with V19 alone an
+    account deletion failed ("Database error deleting user"). The trigger
+    now runs as the database owner (SECURITY DEFINER). V19 and V20 are both
+    already live (the running backend applied them).
+  - Rarely, an admin's Remove and the deletion of an account that reported
+    the same item can collide; the database then cancels one of the two
+    and trying it again works. Nothing is left half done.
+  - Test: ReportedItemUnhideDbTest deletes throwaway accounts inside a
+    rolled-back transaction, including as a throwaway role with no rights
+    on the items (Supabase's own role cannot be used from a test).
+
+Deleted accounts leave no files behind
+--------------------------------------
+  - What changed for you: when an account is deleted, its profile photo
+    and the clip and poster of each of its video posts are deleted from
+    Supabase Storage within about five minutes. Before, they stayed there
+    for good (parked in PART 26).
+  - How: the database deletes the account's rows on its own, so the
+    backend never sees it. V21 adds a small queue table, storage_cleanup,
+    and two triggers (on users and on posts) that write the paths of
+    those files into it as the rows go. A post deleted while its author
+    still exists is left out, because the backend already deletes its
+    files. The triggers run as the database owner (as in V20), and if
+    queuing ever fails it only logs a warning in Postgres. It can never
+    stop an account deletion.
+  - StorageCleanupJob runs every five minutes. It deletes up to 100 queued
+    files through the same storage call a single post delete uses, then
+    removes their queue rows. If a delete fails (storage down, or the
+    service-role key missing), the paths are logged and the rows stay to
+    be tried again on the next run.
+  - Recipes stay when their author goes (no author is shown), so their
+    photos and videos stay too. Before deleting a file, the job checks
+    that no recipe, post or profile uses it. If one does, the file is kept.
+  - Still left: files someone uploaded but never saved (a recipe form
+    left unsaved, a photo picked but not kept) stay in their folder, as
+    before.
+  - V21 is already live (the running backend applied it).
+    StorageCleanupQueueDbTest deletes throwaway accounts inside a
+    rolled-back transaction, including as a throwaway role with no rights
+    on posts or the queue.
+
+
+The video upload shows a percentage
+-----------------------------------
+  - What changed for you: while a post's video uploads, the status reads
+    "Uploading video... 42%" (whole numbers, moving as bytes go up).
+    Before, it only said "Uploading video..." (parked in PART 26).
+  - How: the storage client's upload has no progress callback, so a post
+    video now asks storage for a signed upload URL (your own session, the
+    same insert policy on your own folder) and sends the file with an
+    XMLHttpRequest, which reports the bytes sent. Same request storage-js
+    makes (x-upsert false, the post's year of caching). No service-role
+    key is involved.
+  - The percentage is the video's alone; the poster is tiny and uploads
+    alongside without counting. The recipe form's video picker is
+    unchanged and still says "Uploading video..." with no number.
+
+The admin Open link jumps to the comment
+----------------------------------------
+  - What changed for you: in the Reports queue, Open on a reported comment
+    now goes to /recipes/{id}?comment={commentId} (or /posts/{id}?comment=
+    {commentId}) and brings that comment into view with a short highlight
+    (about 2 seconds; no animation if the system asks for reduced motion).
+    On a post the comments panel opens by itself, with the post first in the
+    feed as before (parked in PART 25).
+  - How: the comments list loads further pages (same server calls) until the
+    comment is found or the list ends. If it is not found (removed, or gone
+    for good) the page just shows as usual. Hidden comments are in an
+    admin's list, so a hidden reported comment is found too.
+
+Your manual steps
+-----------------
+  1. Restart the backend after merging so V18, V19, V20 and V21 run (they
+     are already live from the running dev backend; a restart then changes
+     nothing).
+  2. Post one short video. Watch "Uploading video… N%" climb to 100, then
+     check the post plays in the feed. The upload now goes through a signed
+     upload link and has not been tried against the real Supabase before.
+  3. Make a throwaway test account, pick a username, give it a profile photo
+     and post one video.
+  4. Delete that account from the Supabase dashboard (Authentication,
+     Users) and confirm the deletion succeeds. If it fails with "Database
+     error deleting user", tell Claude: that is the trigger permission
+     problem V20 fixed.
+  5. About five minutes later, check that the avatars bucket no longer has
+     its photo and the recipe-videos bucket no longer has the clip and
+     poster (the backend log shows "Storage cleanup deleted 3 files").
+     SUPABASE_SERVICE_ROLE_KEY must be set, as for post deletes.
+  6. Type a capitalised username (for example Filip) in Edit profile and
+     check it stays capitalised after saving.

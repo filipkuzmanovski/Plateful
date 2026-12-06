@@ -26,6 +26,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -67,14 +68,15 @@ class UserServiceTest {
     }
 
     @Test
-    void updateProfileSetsNormalizedUsername() {
+    void updateProfileKeepsTheCapitalsTyped() {
         User u = user(me, null);
         when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(u));
-        when(userRepository.findByUsername("ana.cooks")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("Ana.Cooks")).thenReturn(Optional.empty());
 
         MyProfileDto dto = service.updateProfile(me, new UserCreateDto("Ana", "K", " Ana.Cooks "));
 
-        assertThat(dto.username()).isEqualTo("ana.cooks");
+        assertThat(dto.username()).isEqualTo("Ana.Cooks");
+        assertThat(u.getUsername()).isEqualTo("Ana.Cooks");
         assertThat(u.getFirstName()).isEqualTo("Ana");
     }
 
@@ -101,9 +103,52 @@ class UserServiceTest {
     @Test
     void updateProfileRefusesNameAnotherUserHasCaseInsensitively() {
         when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
-        when(userRepository.findByUsername("ana")).thenReturn(Optional.of(user(other, "ana")));
+        when(userRepository.findByUsername("Filip")).thenReturn(Optional.of(user(other, "filip")));
 
-        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "ANA")), "taken");
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "Filip")), "taken");
+    }
+
+    @Test
+    void updateProfileRefusesAReservedNameInAnyCase() {
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "Admin")), "reserved");
+    }
+
+    @Test
+    void updateProfileRefusesALowerCaseRetiredNameTypedWithCapitals() {
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
+        when(retiredRepository.existsById("bob")).thenReturn(true);
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "Bob")), "taken");
+    }
+
+    @Test
+    void updateProfileAllowsChangingOnlyTheCaseOfOwnName() {
+        User u = user(me, "filip");
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(u));
+        when(userRepository.findByUsername("Filip")).thenReturn(Optional.of(u)); // the case-insensitive lookup finds me
+
+        assertThat(service.updateProfile(me, new UserCreateDto("A", "B", "Filip")).username()).isEqualTo("Filip");
+        assertThat(u.getUsername()).isEqualTo("Filip");
+    }
+
+    @Test
+    void updateProfileMapsAUniqueIndexRaceToTaken() {
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("dup"))
+                .when(userRepository).flush();
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "filip")), "taken");
+    }
+
+    @Test
+    void checkAvailableTreatsCaseVariantsAsTheSameName() {
+        when(userRepository.findByUsername("filip")).thenReturn(Optional.of(user(other, "Filip")));
+        when(userRepository.findByUsername("Filip")).thenReturn(Optional.of(user(other, "filip")));
+
+        assertThat(service.checkAvailable("filip")).isEqualTo(new UsernameAvailabilityDto(false, "taken"));
+        assertThat(service.checkAvailable("Filip")).isEqualTo(new UsernameAvailabilityDto(false, "taken"));
     }
 
     @Test
@@ -150,13 +195,13 @@ class UserServiceTest {
     }
 
     @Test
-    void getOrCreateSavesNormalizedUsername() {
+    void getOrCreateSavesTheUsernameWithItsCapitals() {
         when(userRepository.findById(me)).thenReturn(Optional.empty());
         when(userRepository.saveAndFlush(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
         MyProfileDto dto = service.getOrCreate(me, "a@b.c", new UserCreateDto("A", "B", "Ana_1"));
 
-        assertThat(dto.username()).isEqualTo("ana_1");
+        assertThat(dto.username()).isEqualTo("Ana_1");
     }
 
     @Test
@@ -184,7 +229,7 @@ class UserServiceTest {
 
     @Test
     void checkAvailableReasons() {
-        when(userRepository.findByUsername("taken1")).thenReturn(Optional.of(user(other, "taken1")));
+        when(userRepository.findByUsername("Taken1")).thenReturn(Optional.of(user(other, "taken1")));
         when(retiredRepository.existsById("old1")).thenReturn(true);
 
         assertThat(service.checkAvailable("ab")).isEqualTo(new UsernameAvailabilityDto(false, "format"));
@@ -273,5 +318,55 @@ class UserServiceTest {
         assertThat(dto.blockedByMe()).isFalse();
         verify(followRepository, never()).existsById(any());
         verify(blockRepository, never()).existsById(any());
+    }
+
+    @Test
+    void searchTrimsTheQueryEscapesWildcardsAndAsksForAtMostTwentyPeople() {
+        when(blocks.viewerForQueries(me)).thenReturn(me);
+        when(userRepository.searchByUsername(any(), any(), any(), any())).thenReturn(java.util.List.of());
+
+        assertThat(service.search(me, "  A_b%c!  ")).isEmpty();
+
+        verify(userRepository).searchByUsername(eq("%a!_b!%c!!%"), eq("a!_b!%c!!%"), eq(me),
+                eq(org.springframework.data.domain.PageRequest.of(0, 20)));
+    }
+
+    @Test
+    void searchReturnsUsernameAvatarAndFollowerCountsFromOneGroupedQuery() {
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        User ua = user(a, "Ann");
+        ua.setAvatarPath(a + "/x.webp");
+        when(blocks.viewerForQueries(null)).thenReturn(null);
+        when(userRepository.searchByUsername(any(), any(), any(), any())).thenReturn(java.util.List.of(ua, user(b, "Anna")));
+        when(followRepository.countFollowersByIds(any())).thenReturn(java.util.List.<Object[]>of(new Object[]{a, 2L}));
+
+        var result = service.search(null, "an");
+
+        assertThat(result).extracting("username", "followerCount").containsExactly(
+                org.assertj.core.groups.Tuple.tuple("Ann", 2L), org.assertj.core.groups.Tuple.tuple("Anna", 0L));
+        assertThat(result.get(0).avatarUrl()).isEqualTo("https://x/avatars/" + a + "/x.webp");
+        assertThat(result.get(1).avatarUrl()).isNull();
+    }
+
+    @Test
+    void searchRejectsEmptyAndOverlongQueries() {
+        for (String q : new String[]{null, "", "   ", "a".repeat(21)}) {
+            assertThatThrownBy(() -> service.search(me, q))
+                    .isInstanceOf(org.springframework.web.server.ResponseStatusException.class)
+                    .hasMessageContaining("400");
+        }
+        assertThat(service.search(me, "a".repeat(20))).isEmpty();
+    }
+
+    @Test
+    void searchForAnAdminPassesNoBlockViewer_soBlockedPeopleShow() {
+        UUID admin = UUID.randomUUID();
+        when(blocks.viewerForQueries(admin)).thenReturn(null);
+        when(userRepository.searchByUsername(any(), any(), any(), any())).thenReturn(java.util.List.of());
+
+        service.search(admin, "bob");
+
+        verify(userRepository).searchByUsername(eq("%bob%"), eq("bob%"), eq((UUID) null), any());
     }
 }

@@ -401,6 +401,58 @@ test('commentsOpenAsSheet_andUsePostEndpoints', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
+test('commentLink_opensTheStartPostsCommentsAndFindsTheCommentOnALaterPage', async () => {
+  stubFeed([post(1, { commentCount: 2 }), post(2)]);
+  vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
+  server.use(
+    http.get(`${BASE}/api/posts/p-1`, () => HttpResponse.json(post(1, { commentCount: 2 }))),
+    http.get(`${BASE}/api/posts/p-1/comments`, ({ request }) => {
+      const n = Number(new URL(request.url).searchParams.get('page') ?? 0);
+      const content = n === 0 ? [commentFixture({ id: 'c-1', body: 'First page' })] : [commentFixture({ id: 'c-9', body: 'Reported one' })];
+      return HttpResponse.json(pageOf(content, { number: n, totalPages: 2 }));
+    }),
+    http.get(`${BASE}/api/posts/p-1/comments/reactions/me`, () => HttpResponse.json({})),
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+  );
+  const { container } = renderApp('/posts/p-1?comment=c-9');
+  const sheet = await screen.findByRole('dialog', { name: /comments/i });
+  const item = (await within(sheet).findByText('Reported one')).closest('li')!;
+  await waitFor(() => expect(item).toHaveAttribute('data-highlighted', 'true'));
+  // The post is still first in the feed.
+  const order = [...container.querySelectorAll('article')].map((a) => a.getAttribute('aria-label'));
+  expect(order[0]).toBe('Video by @author1');
+});
+
+test('startPost_withoutACommentParam_keepsTheCommentsClosed', async () => {
+  stubFeed([post(1), post(2)]);
+  server.use(http.get(`${BASE}/api/posts/p-1`, () => HttpResponse.json(post(1))));
+  renderApp('/posts/p-1');
+  await screen.findByText('Caption 1');
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
+test('commentAuthor_opensTheirProfile_fromTheFeedSheet', async () => {
+  stubFeed([post(1, { commentCount: 1 })]);
+  server.use(
+    http.get(`${BASE}/api/posts/p-1/comments`, () =>
+      HttpResponse.json(pageOf([commentFixture({ id: 'c-9', body: 'Looks great', user: { id: 'u-2', username: 'bob_smith', avatarUrl: null } })])),
+    ),
+    http.get(`${BASE}/api/posts/p-1/comments/reactions/me`, () => HttpResponse.json({})),
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+    http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json({ id: 'u-2', username: 'bob_smith', avatarUrl: null })),
+    http.get(`${BASE}/api/users/u-2/recipes`, () => HttpResponse.json(pageOf([]))),
+  );
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await user.click(await screen.findByRole('button', { name: 'Comments' }));
+  const sheet = await screen.findByRole('dialog', { name: /comments/i });
+  const link = await within(sheet).findByRole('link', { name: '@bob_smith' });
+  expect(link).toHaveAttribute('href', '/users/u-2');
+  await user.click(link);
+  expect(await screen.findByRole('heading', { name: '@bob_smith' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 test('postingAComment_doesNotRefetchFeed_andBumpsCount', async () => {
   const requests = stubFeed([post(1, { commentCount: 1 })]);
   server.use(

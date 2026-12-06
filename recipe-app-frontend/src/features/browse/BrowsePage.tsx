@@ -14,6 +14,7 @@ import { FilterDrawer } from './FilterDrawer';
 import { ActiveFilterChips } from './ActiveFilterChips';
 import { SearchBar } from './SearchBar';
 import { TodaysMeals } from '@/features/ai/TodaysMeals';
+import { PeopleRow } from './PeopleRow';
 
 const SORT_ICONS: Record<SortKey, LucideIcon> = {
   newest: Clock,
@@ -115,6 +116,8 @@ export default function BrowsePage() {
       <TodaysMeals />
 
       <FilterDrawer open={drawerOpen} onOpenChange={setDrawerOpen} applied={applied} query={q} onApply={apply} />
+
+      <PeopleRow q={q} />
 
       {query.isPending && <Spinner />}
       {query.isError && (

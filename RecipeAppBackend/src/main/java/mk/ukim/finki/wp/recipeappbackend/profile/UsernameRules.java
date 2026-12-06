@@ -13,22 +13,27 @@ public final class UsernameRules {
             "admin", "administrator", "plateful", "support", "help", "moderator", "mod",
             "staff", "official", "system", "null", "undefined", "me");
 
-    private static final Pattern FORMAT = Pattern.compile("^[a-z0-9._]{3,20}$");
+    private static final Pattern FORMAT = Pattern.compile("^[A-Za-z0-9._]{3,20}$");
 
     private UsernameRules() {
     }
 
-    /** Trim and lower-case; null stays null. */
+    /** Trim only: a username keeps the capitals typed. Comparisons are case-insensitive. Null stays null. */
     public static String normalize(String raw) {
-        return raw == null ? null : raw.trim().toLowerCase(Locale.ROOT);
+        return raw == null ? null : raw.trim();
     }
 
-    /** "format" or "reserved" for a normalized name that cannot be used; empty when it is acceptable. */
+    /** The form a name is stored in retired_usernames and compared by: lower-case. */
+    public static String key(String username) {
+        return username.toLowerCase(Locale.ROOT);
+    }
+
+    /** "format" or "reserved" (any case) for a normalized name that cannot be used; empty when it is acceptable. */
     public static Optional<String> problem(String normalized) {
         if (normalized == null) {
             return Optional.of("format");
         }
-        if (RESERVED.contains(normalized)) { // checked first: "me" is reserved, not merely too short
+        if (RESERVED.contains(normalized.toLowerCase(Locale.ROOT))) { // checked first: "me" is reserved, not merely too short
             return Optional.of("reserved");
         }
         if (!FORMAT.matcher(normalized).matches()

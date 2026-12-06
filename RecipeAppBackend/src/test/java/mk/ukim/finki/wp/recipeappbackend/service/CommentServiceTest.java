@@ -10,6 +10,8 @@ import mk.ukim.finki.wp.recipeappbackend.model.createDTO.CommentReactionCreateDt
 import mk.ukim.finki.wp.recipeappbackend.model.createDTO.RecipeCommentCreateDto;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.RecipeCommentDisplayDto;
 import mk.ukim.finki.wp.recipeappbackend.exception.PostUnavailableException;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.Block;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.BlockId;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
@@ -37,6 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -520,5 +523,44 @@ class CommentServiceTest {
         assertThatThrownBy(() -> reactionService.react(strangerId, shown.getId(), new CommentReactionCreateDto(true)))
                 .isExactlyInstanceOf(ResourceNotFoundException.class);
         verify(reactionRepository, never()).upsertReaction(any(), any(), anyBoolean());
+    }
+
+    // ---- authorInBlock: the owner sees such a comment but it takes no reaction or report ----
+
+    private static Block blockOf(UUID blocker, UUID blocked) {
+        Block b = new Block();
+        b.setId(new BlockId(blocker, blocked));
+        return b;
+    }
+
+    @Test
+    void authorInBlock_trueForTheOwnerWhenTheCommenterBlockedThem_orTheyBlockedTheCommenter() {
+        UUID otherCommenter = UUID.randomUUID();
+        RecipeComment second = comment(null);
+        second.setUser(User.builder().id(otherCommenter).build());
+        RecipeComment third = comment(null);
+        third.setUser(User.builder().id(UUID.randomUUID()).build());
+        when(commentRepository.findShownByRecipeId(any(), any(), any(), any()))
+                .thenReturn(pageOf(shown, second, third));
+        when(blockRepository.findBetweenViewerAndAny(eq(recipeAuthorId), any()))
+                .thenReturn(List.of(blockOf(commenterId, recipeAuthorId), blockOf(recipeAuthorId, otherCommenter)));
+
+        var list = commentService.getForRecipe(recipeAuthorId, recipe.getId(), page).getContent();
+
+        assertThat(list).extracting(RecipeCommentDisplayDto::authorInBlock).containsExactly(true, true, false);
+        verify(blockRepository, times(1)).findBetweenViewerAndAny(any(), any()); // one query for the page
+        verify(blockRepository, never()).existsBetween(any(), any());
+    }
+
+    @Test
+    void authorInBlock_falseForAdminsAnonymousAndOwnComments() {
+        when(commentRepository.findByRecipeIdOrderByCreatedAtDesc(any(), any())).thenReturn(pageOf(shown));
+        when(commentRepository.findShownByRecipeId(any(), any(), any(), any())).thenReturn(pageOf(shown));
+        when(blockRepository.findBetweenViewerAndAny(any(), any()))
+                .thenReturn(List.of(blockOf(commenterId, adminId), blockOf(commenterId, commenterId)));
+
+        assertThat(commentService.getForRecipe(adminId, recipe.getId(), page).getContent().get(0).authorInBlock()).isFalse();
+        assertThat(commentService.getForRecipe(null, recipe.getId(), page).getContent().get(0).authorInBlock()).isFalse();
+        assertThat(commentService.getForRecipe(commenterId, recipe.getId(), page).getContent().get(0).authorInBlock()).isFalse();
     }
 }

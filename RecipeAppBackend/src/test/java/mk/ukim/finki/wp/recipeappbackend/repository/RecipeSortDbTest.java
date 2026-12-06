@@ -86,7 +86,7 @@ class RecipeSortDbTest {
     @Test
     void mostCommentsIsNonIncreasingByCommentCount() {
         List<Long> counts = page(RecipeSort.MOST_COMMENTS, 0, 50).getContent().stream()
-                .map(r -> commentRepository.countByRecipeId(r.getId())).toList();
+                .map(r -> commentRepository.countByRecipeIdAndHiddenAtIsNull(r.getId())).toList();
 
         assertThat(counts).isSortedAccordingTo((a, b) -> Long.compare(b, a));
     }
@@ -152,6 +152,31 @@ class RecipeSortDbTest {
         assertThat(union).isEqualTo(ids);
         assertThat(first.getTotalElements()).isEqualTo(4);
         assertThat(second.getTotalElements()).isEqualTo(4);
+    }
+
+    /** A hidden comment changes neither the shown count (card and detail) nor the most-comments order. */
+    @Test
+    void hiddenCommentsDoNotCountAndDoNotSort() throws InterruptedException {
+        List<User> users = userRepository.findAll(PageRequest.of(0, 1)).getContent();
+        Assumptions.assumeTrue(users.size() >= 1, "Needs an existing user to author comments");
+
+        Recipe a = seed("hid-a");   // 3 comments, 2 hidden: shows 1
+        Recipe b = seed("hid-b");   // 2 comments, none hidden: shows 2
+        comment(a, users.get(0), 3);
+        comment(b, users.get(0), 2);
+        List<RecipeComment> aComments = commentRepository.findByRecipeIdOrderByCreatedAtDesc(
+                a.getId(), PageRequest.of(0, 10)).getContent();
+        aComments.get(0).setHiddenAt(java.time.OffsetDateTime.now());
+        aComments.get(1).setHiddenAt(java.time.OffsetDateTime.now());
+        commentRepository.saveAllAndFlush(aComments);
+        Set<UUID> ids = Set.of(a.getId(), b.getId());
+
+        assertThat(commentRepository.countByRecipeIdAndHiddenAtIsNull(a.getId())).isEqualTo(1);
+        assertThat(commentRepository.countByRecipeIdAndHiddenAtIsNull(b.getId())).isEqualTo(2);
+        assertThat(commentRepository.findCommentCounts(ids))
+                .extracting(c -> c.recipeId() + ":" + c.commentCount())
+                .containsExactlyInAnyOrder(a.getId() + ":1", b.getId() + ":2");
+        assertThat(order(RecipeSort.MOST_COMMENTS, ids)).containsExactly(b.getId(), a.getId());
     }
 
     private Page<Recipe> pageOf(RecipeSort sort, Set<UUID> ids, int page, int size) {

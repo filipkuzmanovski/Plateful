@@ -22,6 +22,14 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserSearchResultDto;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -158,7 +166,42 @@ public class UserService {
         boolean heldByOther = userRepository.findByUsername(username)
                 .map(u -> !u.getId().equals(self))
                 .orElse(false);
-        return heldByOther || retiredUsernameRepository.existsById(username);
+        return heldByOther || retiredUsernameRepository.existsById(UsernameRules.key(username));
+    }
+
+    static final int SEARCH_MAX_LENGTH = 20;
+    static final int SEARCH_LIMIT = 20;
+
+    /**
+     * People search by username: 1 to 20 characters after trimming, else 400. Follower counts come from one
+     * grouped query for the whole result (at most 20 people), not one count per person.
+     */
+    @Transactional(readOnly = true)
+    public List<UserSearchResultDto> search(UUID viewerId, String raw) {
+        String q = raw == null ? "" : raw.trim();
+        if (q.isEmpty() || q.length() > SEARCH_MAX_LENGTH) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Search for 1 to " + SEARCH_MAX_LENGTH + " characters.");
+        }
+        String escaped = likeEscape(q.toLowerCase(java.util.Locale.ROOT));
+        List<User> found = userRepository.searchByUsername("%" + escaped + "%", escaped + "%",
+                blocks.viewerForQueries(viewerId), PageRequest.of(0, SEARCH_LIMIT));
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, Long> counts = new HashMap<>();
+        for (Object[] row : followRepository.countFollowersByIds(found.stream().map(User::getId).toList())) {
+            counts.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+        return found.stream()
+                .map(u -> new UserSearchResultDto(u.getId(), u.getUsername(),
+                        avatarPaths.publicUrl(u.getAvatarPath()), counts.getOrDefault(u.getId(), 0L)))
+                .toList();
+    }
+
+    /** Makes {@code !}, {@code %} and {@code _} literal in a LIKE pattern that uses {@code !} as its escape. */
+    public static String likeEscape(String s) {
+        return s.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
     private MyProfileDto toMyProfile(User user) {

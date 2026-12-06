@@ -2,10 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const upload = vi.fn();
 const remove = vi.fn();
-const from = vi.fn((_bucket: string) => ({ upload, remove }));
+const createSignedUploadUrl = vi.fn();
+const getSession = vi.fn();
+const from = vi.fn((_bucket: string) => ({ upload, remove, createSignedUploadUrl }));
 
 vi.mock('@/auth/supabaseClient', () => ({
-  supabase: { storage: { from: (b: string) => from(b) } },
+  supabase: { storage: { from: (b: string) => from(b) }, auth: { getSession: () => getSession() } },
 }));
 
 import {
@@ -112,5 +114,66 @@ describe('cacheControl option', () => {
     await uploadPoster('u', new Blob(['p']), { cacheControl: '31536000' });
     expect(upload.mock.calls[0][2]).toEqual({ contentType: 'video/mp4', upsert: false, cacheControl: '31536000' });
     expect(upload.mock.calls[1][2]).toEqual({ contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
+  });
+});
+
+describe('upload progress', () => {
+  class FakeXhr {
+    static last: FakeXhr;
+    upload: { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null } = { onprogress: null };
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onabort: (() => void) | null = null;
+    status = 200;
+    responseText = '';
+    headers: Record<string, string> = {};
+    method = '';
+    url = '';
+    body: unknown;
+    constructor() { FakeXhr.last = this; }
+    open(m: string, u: string) { this.method = m; this.url = u; }
+    setRequestHeader(k: string, v: string) { this.headers[k] = v; }
+    send(b: unknown) { this.body = b; }
+  }
+  const clip = () => new File(['x'], 'c.mp4', { type: 'video/mp4' });
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+
+  beforeEach(() => {
+    vi.stubGlobal('XMLHttpRequest', FakeXhr);
+    createSignedUploadUrl.mockResolvedValue({ data: { signedUrl: 'https://s/upload/sign/x?token=t', token: 't', path: 'p' }, error: null });
+    getSession.mockResolvedValue({ data: { session: { access_token: 'user-jwt' } } });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('reports whole percentages while bytes go up, then resolves with the path', async () => {
+    const seen: number[] = [];
+    const promise = uploadVideo('u', clip(), { cacheControl: '31536000', onProgress: (p) => seen.push(p) });
+    await flush();
+    const xhr = FakeXhr.last;
+    expect(upload).not.toHaveBeenCalled();
+    expect(xhr.method).toBe('PUT');
+    expect(xhr.url).toBe('https://s/upload/sign/x?token=t');
+    expect(xhr.headers['x-upsert']).toBe('false');
+    expect(xhr.headers.Authorization).toBe('Bearer user-jwt');
+    expect((xhr.body as FormData).get('cacheControl')).toBe('31536000');
+    xhr.upload.onprogress?.({ lengthComputable: true, loaded: 423, total: 1000 });
+    xhr.upload.onprogress?.({ lengthComputable: true, loaded: 1000, total: 1000 });
+    xhr.onload?.();
+    await expect(promise).resolves.toMatch(/^u\/[0-9a-f-]{36}\.mp4$/);
+    expect(seen).toEqual([0, 42, 100, 100]);
+  });
+
+  it('throws the storage message when the upload is refused', async () => {
+    const promise = uploadVideo('u', clip(), { onProgress: () => {} });
+    await flush();
+    FakeXhr.last.status = 413;
+    FakeXhr.last.responseText = JSON.stringify({ message: 'Payload too large' });
+    FakeXhr.last.onload?.();
+    await expect(promise).rejects.toThrow('Payload too large');
+  });
+
+  it('throws when the signed URL cannot be created', async () => {
+    createSignedUploadUrl.mockResolvedValue({ data: null, error: { message: 'denied' } });
+    await expect(uploadVideo('u', clip(), { onProgress: () => {} })).rejects.toThrow('denied');
   });
 });

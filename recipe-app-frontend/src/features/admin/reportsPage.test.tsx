@@ -83,7 +83,19 @@ test('entriesShowKindTextAuthorCountHiddenAndReasons', async () => {
 test('openLinksToTheRecipe', async () => {
   serve([commentItem]);
   renderApp('/admin/reports');
-  expect(await screen.findByRole('link', { name: 'Open' })).toHaveAttribute('href', '/recipes/r-7');
+  expect(await screen.findByRole('link', { name: 'Open' })).toHaveAttribute('href', '/recipes/r-7?comment=c-9');
+});
+
+test('openOnACommentLinksToItsPageWithTheCommentId', async () => {
+  serve([
+    commentItem,
+    { ...commentItem, id: 'c-10', recipeId: null, postId: 'p-3', text: 'A post comment to read.' },
+  ]);
+  renderApp('/admin/reports');
+  const recipeComment = (await screen.findByText(commentItem.text)).closest('article')!;
+  expect(within(recipeComment).getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/recipes/r-7?comment=c-9');
+  const postComment = screen.getByText('A post comment to read.').closest('article')!;
+  expect(within(postComment).getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/posts/p-3?comment=c-10');
 });
 
 test('dismissConfirmsPostsAndRemovesTheEntry', async () => {
@@ -239,7 +251,7 @@ test('reportsQueue_postComment_opensPost', async () => {
   renderApp('/admin/reports');
   const article = (await screen.findByText('Rude remark on a post')).closest('article')!;
   expect(within(article).getByText('Comment')).toBeInTheDocument();
-  expect(within(article).getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/posts/p-8');
+  expect(within(article).getByRole('link', { name: 'Open' })).toHaveAttribute('href', '/posts/p-8?comment=c-11');
 });
 
 const profileItem = {

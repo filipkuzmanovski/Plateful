@@ -136,8 +136,24 @@ test('uploadsTheShrunkClipWithAYearOfCaching', async () => {
   renderPages('/posts/new');
   await waitFor(() => expect(screen.getByRole('button', { name: 'Add video' })).toBeEnabled());
   await pickAndWait();
-  expect(uploadVideoMock).toHaveBeenCalledWith('u-1', shrunkFile, { cacheControl: '31536000' });
+  expect(uploadVideoMock).toHaveBeenCalledWith('u-1', shrunkFile, { cacheControl: '31536000', onProgress: expect.any(Function) });
   expect(uploadPosterMock).toHaveBeenCalledWith('u-1', expect.any(Blob), { cacheControl: '31536000' });
+});
+
+test('showsUploadPercentageAsBytesGoUp', async () => {
+  let finish: (p: string) => void = () => {};
+  uploadVideoMock.mockImplementation((_u, _f, options) => {
+    options?.onProgress?.(0);
+    options?.onProgress?.(42);
+    return new Promise<string>((resolve) => { finish = resolve; });
+  });
+  renderPages('/posts/new');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Add video' })).toBeEnabled());
+  await pick(clip());
+  expect(await screen.findByText('Uploading video… 42%')).toBeInTheDocument();
+  finish('u-1/clip.mp4');
+  await screen.findByRole('img', { name: 'Video poster' });
+  expect(screen.queryByText(/Uploading video/)).not.toBeInTheDocument();
 });
 
 test('unshrinkableOver20MB_isRefusedWithMessage', async () => {
@@ -155,7 +171,7 @@ test('unshrinkableUnder20MB_uploadsOriginal', async () => {
   await waitFor(() => expect(screen.getByRole('button', { name: 'Add video' })).toBeEnabled());
   const original = bigClip(20_971_520);
   await pickAndWait(original);
-  expect(uploadVideoMock).toHaveBeenCalledWith('u-1', original, { cacheControl: '31536000' });
+  expect(uploadVideoMock).toHaveBeenCalledWith('u-1', original, { cacheControl: '31536000', onProgress: expect.any(Function) });
   expect(screen.queryByText(CANT_SHRINK)).not.toBeInTheDocument();
 });
 

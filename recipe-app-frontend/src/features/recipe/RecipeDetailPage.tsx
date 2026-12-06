@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CircleAlert, Pencil, SearchX, ShieldX, Trash2 } from 'lucide-react';
@@ -38,6 +38,7 @@ function cleanUpMedia(recipe: RecipeDisplay | undefined) {
 
 export default function RecipeDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const focusCommentId = useSearchParams()[0].get('comment');
   // Set once the recipe is known to be gone, so dropping its cached query is not followed by a refetch of it.
   const [gone, setGone] = useState(false);
   const query = useQuery({ queryKey: ['recipe', id], queryFn: () => getRecipe(id!), retry: false, enabled: !gone });
@@ -212,6 +213,7 @@ export default function RecipeDetailPage() {
                 recipeOwnerId={recipe.user?.id ?? null}
                 reported={myReports.data}
                 onVisibleIds={setCommentIds}
+                focusCommentId={focusCommentId}
               />
             </section>
           </>

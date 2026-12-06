@@ -8,6 +8,7 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RetiredUsername;
+import mk.ukim.finki.wp.recipeappbackend.profile.UsernameRules;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
 import mk.ukim.finki.wp.recipeappbackend.repository.ContentReportRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
@@ -172,9 +173,9 @@ public class AdminModerationService {
             user.setUsername(null);
         }
         String reportedName = newest.getReportedUsername();
-        if (reportedName != null && !reportedName.equals(oldName)
+        if (reportedName != null && !reportedName.equalsIgnoreCase(oldName)
                 && userRepository.findByUsername(reportedName).isEmpty()
-                && !retiredUsernameRepository.existsById(reportedName)) {
+                && !retiredUsernameRepository.existsById(UsernameRules.key(reportedName))) {
             retire(reportedName);
         }
         events.publishEvent(new ProfileActionedEvent(userId, ProfileActionedEvent.Action.USERNAME_RESET,
@@ -183,7 +184,7 @@ public class AdminModerationService {
 
     private void retire(String username) {
         RetiredUsername retired = new RetiredUsername();
-        retired.setUsername(username);
+        retired.setUsername(UsernameRules.key(username));
         retiredUsernameRepository.save(retired);
     }
 

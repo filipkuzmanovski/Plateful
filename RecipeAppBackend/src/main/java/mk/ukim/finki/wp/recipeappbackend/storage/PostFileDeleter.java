@@ -18,7 +18,8 @@ import java.util.Map;
 /**
  * Deletes files from a storage bucket (recipe-videos, avatars) through the Supabase Storage API, using the service-role key
  * (environment only). It never throws: with no key, or when the call fails, it logs a warning that names
- * the paths and nothing else (never the key, never the response) and returns.
+ * the paths and nothing else (never the key, never the response) and returns false. Storage answers a
+ * delete of a file that is already gone as a success, so a retry is safe.
  */
 @Component
 public class PostFileDeleter {
@@ -53,13 +54,14 @@ public class PostFileDeleter {
         return factory;
     }
 
-    public void delete(String bucket, List<String> paths) {
+    /** True when storage accepted the delete (or there was nothing to delete); false when the files stay. */
+    public boolean delete(String bucket, List<String> paths) {
         if (paths.isEmpty()) {
-            return;
+            return true;
         }
         if (serviceRoleKey == null || serviceRoleKey.isBlank()) {
             log.warn("SUPABASE_SERVICE_ROLE_KEY is not set; leaving these files in storage: {}", paths);
-            return;
+            return false;
         }
         try {
             client.method(HttpMethod.DELETE)
@@ -70,9 +72,11 @@ public class PostFileDeleter {
                     .body(Map.of("prefixes", paths))
                     .retrieve()
                     .toBodilessEntity();
+            return true;
         } catch (Exception e) {
             // the exception message is left out on purpose: only the paths are safe to log
             log.warn("Could not delete these files from storage: {}", paths);
+            return false;
         }
     }
 }

@@ -350,7 +350,7 @@ public class RecipeService {
                 photoUrls(recipe, photos),
                 ratingRepository.findAverageRatingByRecipeId(recipe.getId()),
                 ratingRepository.countByRecipeId(recipe.getId()),
-                commentRepository.countByRecipeId(recipe.getId()),
+                commentRepository.countByRecipeIdAndHiddenAtIsNull(recipe.getId()),
                 likeRepository.countByIdRecipeId(recipe.getId()),
                 videoPaths.toDisplay(recipe),
                 avatarPaths

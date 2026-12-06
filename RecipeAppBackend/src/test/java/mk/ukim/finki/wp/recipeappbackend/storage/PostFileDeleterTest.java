@@ -104,6 +104,21 @@ class PostFileDeleterTest {
     }
 
     @Test
+    void delete_saysWhetherTheFilesWereDeleted() {
+        PostFileDeleter deleter = deleterWithKey(KEY);
+        server.expect(requestTo(URL + "/storage/v1/object/recipe-videos"))
+                .andRespond(withSuccess("[]", org.springframework.http.MediaType.APPLICATION_JSON));
+        server.expect(requestTo(URL + "/storage/v1/object/recipe-videos")).andRespond(withServerError());
+
+        assertThat(deleter.delete("recipe-videos", PATHS)).isTrue();
+        assertThat(deleter.delete("recipe-videos", PATHS)).isFalse();
+        assertThat(deleter.delete("recipe-videos", List.of())).isTrue();
+        server.verify();
+
+        assertThat(deleterWithKey("").delete("recipe-videos", PATHS)).isFalse();
+    }
+
+    @Test
     void delete_avatarsBucket_callsTheAvatarsEndpoint() {
         PostFileDeleter deleter = deleterWithKey(KEY);
         server.expect(requestTo(URL + "/storage/v1/object/avatars"))

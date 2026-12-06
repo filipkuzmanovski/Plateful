@@ -57,8 +57,12 @@ const KIND_LABELS: Record<ReportedItem['kind'], string> = {
   profile: 'Profile',
 };
 
-/** Where Open leads: a recipe or recipe comment to its recipe, a post or post comment to its post. */
-const openPath = (i: ReportedItem) => (i.kind === 'profile' ? `/users/${i.id}` : i.postId ? `/posts/${i.postId}` : `/recipes/${i.recipeId}`);
+/** Where Open leads: a recipe or post to its page, a comment to its recipe or post with the comment brought into view. */
+const openPath = (i: ReportedItem) => {
+  if (i.kind === 'profile') return `/users/${i.id}`;
+  const base = i.postId ? `/posts/${i.postId}` : `/recipes/${i.recipeId}`;
+  return i.kind === 'comment' ? `${base}?comment=${encodeURIComponent(i.id)}` : base;
+};
 
 /** The current and the reported photo and username side by side, with the real name, so an admin can compare. */
 function ProfileCompare({ item }: { item: ReportedItem }) {

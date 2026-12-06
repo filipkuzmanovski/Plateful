@@ -126,8 +126,8 @@ class PublicNamesTest {
 
     @Test
     void comments_showUsernameOnly() throws Exception {
-        RecipeCommentDisplayDto nameless = new RecipeCommentDisplayDto(ID, anonymousAuthor(), "hi", 0, 0, NOW, false);
-        RecipeCommentDisplayDto named = new RecipeCommentDisplayDto(ID, ana(), "hi", 0, 0, NOW, false);
+        RecipeCommentDisplayDto nameless = new RecipeCommentDisplayDto(ID, anonymousAuthor(), "hi", 0, 0, NOW, false, false);
+        RecipeCommentDisplayDto named = new RecipeCommentDisplayDto(ID, ana(), "hi", 0, 0, NOW, false, false);
         when(commentService.getForRecipe(any(), eq(ID), any())).thenReturn(new PageImpl<>(List.of(nameless, named)));
         when(commentService.getForPost(any(), eq(ID), any())).thenReturn(new PageImpl<>(List.of(nameless)));
 

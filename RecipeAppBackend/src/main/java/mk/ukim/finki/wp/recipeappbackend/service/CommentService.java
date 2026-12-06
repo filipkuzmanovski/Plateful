@@ -25,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -179,14 +180,18 @@ public class CommentService {
                 : commentRepository.findShownByRecipeId(recipeId, viewerId,
                         blockViewerFor(viewerId, recipe.getUser()), pageable);
 
-        return withCounts(page);
+        return withCounts(viewerId, page);
     }
 
-    private Page<RecipeCommentDisplayDto> withCounts(Page<RecipeComment> page) {
+    private Page<RecipeCommentDisplayDto> withCounts(UUID viewerId, Page<RecipeComment> page) {
         List<UUID> ids = page.getContent().stream().map(RecipeComment::getId).toList();
         Map<UUID, CommentReactionSummary> summaries = ids.isEmpty() ? Map.of()
                 : reactionRepository.findReactionSummaries(ids).stream()
                         .collect(Collectors.toMap(CommentReactionSummary::commentId, Function.identity()));
+
+        // One query for the whole page: which authors are in a block with the viewer (never admins, anonymous, or self).
+        Set<UUID> inBlock = blocks.inBlockWith(viewerId,
+                page.getContent().stream().map(c -> c.getUser().getId()).collect(Collectors.toSet()));
 
         return page.map(comment -> {
             CommentReactionSummary s = summaries.get(comment.getId());
@@ -194,7 +199,8 @@ public class CommentService {
             return RecipeCommentDisplayDto.fromEntity(comment,
                     s != null ? s.likeCount() : 0L,
                     s != null ? s.dislikeCount() : 0L,
-                    avatarPaths);
+                    avatarPaths,
+                    inBlock.contains(comment.getUser().getId()));
         });
     }
 
@@ -206,7 +212,7 @@ public class CommentService {
                 ? commentRepository.findByPostIdOrderByCreatedAtDesc(postId, pageable)
                 : commentRepository.findShownByPostId(postId, viewerId,
                         blockViewerFor(viewerId, post.getUser()), pageable);
-        return withCounts(page);
+        return withCounts(viewerId, page);
     }
 
     /** Comment id to isLike for the current user's reactions on a post's comments. */
