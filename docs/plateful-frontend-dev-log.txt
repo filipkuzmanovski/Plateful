@@ -6162,10 +6162,46 @@ Hidden items come back when their reports are gone
     rolled-back transaction, including as a throwaway role with no rights
     on the items (Supabase's own role cannot be used from a test).
 
+Deleted accounts leave no files behind
+--------------------------------------
+  - What changed for you: when an account is deleted, its profile photo
+    and the clip and poster of each of its video posts are deleted from
+    Supabase Storage within about five minutes. Before, they stayed there
+    for good (parked in PART 26).
+  - How: the database deletes the account's rows on its own, so the
+    backend never sees it. V21 adds a small queue table, storage_cleanup,
+    and two triggers (on users and on posts) that write the paths of
+    those files into it as the rows go. A post deleted while its author
+    still exists is left out, because the backend already deletes its
+    files. The triggers run as the database owner (as in V20), and if
+    queuing ever fails it only logs a warning in Postgres. It can never
+    stop an account deletion.
+  - StorageCleanupJob runs every five minutes. It deletes up to 100 queued
+    files through the same storage call a single post delete uses, then
+    removes their queue rows. If a delete fails (storage down, or the
+    service-role key missing), the paths are logged and the rows stay to
+    be tried again on the next run.
+  - Recipes stay when their author goes (no author is shown), so their
+    photos and videos stay too. Before deleting a file, the job checks
+    that no recipe, post or profile uses it. If one does, the file is kept.
+  - Still left: files someone uploaded but never saved (a recipe form
+    left unsaved, a photo picked but not kept) stay in their folder, as
+    before.
+  - V21 is already live (the running backend applied it).
+    StorageCleanupQueueDbTest deletes throwaway accounts inside a
+    rolled-back transaction, including as a throwaway role with no rights
+    on posts or the queue.
+
 Your manual steps
 -----------------
-  1. Restart the backend after merging so V18, V19 and V20 run (they may
-     already be live; a restart then changes nothing).
+  1. Restart the backend after merging so V18, V19, V20 and V21 run (they
+     may already be live; a restart then changes nothing).
   2. Once the backend has restarted with V20, delete a throwaway test
      account from the Supabase dashboard (Authentication, Users) and
      confirm the deletion succeeds.
+  3. Before deleting that account, give it a profile photo and one video
+     post. About five minutes after the deletion, check that the avatars
+     bucket no longer has its photo and the recipe-videos bucket no longer
+     has the clip and poster (the backend log shows "Storage cleanup
+     deleted 3 files"). SUPABASE_SERVICE_ROLE_KEY must be set, as for
+     post deletes.
