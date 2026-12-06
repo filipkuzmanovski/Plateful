@@ -4480,15 +4480,6 @@ Tests
   - Backend DbTests against the live Supabase database: 62 passing.
   - Frontend: npx vitest run, 556 passing. npm run build succeeded.
 
-Blocked authors' comments on your own content
----------------------------------------------
-  - What changed for you: on your own recipe or video, a comment by
-    someone in a block with you (either direction) still shows, so you can
-    delete it, but it no longer has Like, Dislike or Report buttons (those
-    never worked on it). Admins and signed-out visitors are unaffected.
-  - Backend: comments carry authorInBlock, worked out with one query per
-    page of comments. No migration, nothing to run.
-
 Your manual steps
 -----------------
 The exact commands are in tools/dataset/README.md; this is the order.
@@ -6128,6 +6119,15 @@ People search
     everyone). Works signed out too.
   - Backend: GET /api/users/search?q= (1 to 20 characters, else 400). No
     migration, nothing to run.
+
+Blocked authors' comments on your own content
+---------------------------------------------
+  - What changed for you: on your own recipe or video, a comment by
+    someone in a block with you (either direction) still shows, so you can
+    delete it, but it no longer has Like, Dislike or Report buttons (those
+    never worked on it). Admins and signed-out visitors are unaffected.
+  - Backend: comments carry authorInBlock, worked out with one query per
+    page of comments. No migration, nothing to run.
 
 Your manual steps
 -----------------
