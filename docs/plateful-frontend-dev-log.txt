@@ -6224,13 +6224,20 @@ The admin Open link jumps to the comment
 Your manual steps
 -----------------
   1. Restart the backend after merging so V18, V19, V20 and V21 run (they
-     may already be live; a restart then changes nothing).
-  2. Once the backend has restarted with V20, delete a throwaway test
-     account from the Supabase dashboard (Authentication, Users) and
-     confirm the deletion succeeds.
-  3. Before deleting that account, give it a profile photo and one video
-     post. About five minutes after the deletion, check that the avatars
-     bucket no longer has its photo and the recipe-videos bucket no longer
-     has the clip and poster (the backend log shows "Storage cleanup
-     deleted 3 files"). SUPABASE_SERVICE_ROLE_KEY must be set, as for
-     post deletes.
+     are already live from the running dev backend; a restart then changes
+     nothing).
+  2. Post one short video. Watch "Uploading video… N%" climb to 100, then
+     check the post plays in the feed. The upload now goes through a signed
+     upload link and has not been tried against the real Supabase before.
+  3. Make a throwaway test account, pick a username, give it a profile photo
+     and post one video.
+  4. Delete that account from the Supabase dashboard (Authentication,
+     Users) and confirm the deletion succeeds. If it fails with "Database
+     error deleting user", tell Claude: that is the trigger permission
+     problem V20 fixed.
+  5. About five minutes later, check that the avatars bucket no longer has
+     its photo and the recipe-videos bucket no longer has the clip and
+     poster (the backend log shows "Storage cleanup deleted 3 files").
+     SUPABASE_SERVICE_ROLE_KEY must be set, as for post deletes.
+  6. Type a capitalised username (for example Filip) in Edit profile and
+     check it stays capitalised after saving.

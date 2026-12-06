@@ -282,7 +282,8 @@ export function CommentsSection({
           const canRemove = !!profile?.isAdmin && !isAuthor;
           const canDelete = isAuthor || (!canRemove && recipeOwnerId !== null && profile?.id === recipeOwnerId);
           const date = formatDate(comment.createdAt);
-          const profileHref = isAuthor ? '/me' : `/users/${comment.user.id}`;
+          // No profile link for someone in a block with the viewer: their profile would answer "not found".
+          const profileHref = comment.authorInBlock ? null : isAuthor ? '/me' : `/users/${comment.user.id}`;
           return (
             <li
               key={comment.id}
@@ -291,15 +292,25 @@ export function CommentsSection({
               className={`flex gap-3 py-5 transition-colors motion-reduce:transition-none${highlightedId === comment.id ? ' bg-accent/15' : ''}`}
             >
               {/* The avatar link is a pointer for the mouse only: the name link beside it carries the label. */}
-              <Link to={profileHref} aria-hidden="true" tabIndex={-1} className="shrink-0 self-start">
-                <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" decorative />
-              </Link>
+              {profileHref ? (
+                <Link to={profileHref} aria-hidden="true" tabIndex={-1} className="shrink-0 self-start">
+                  <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" decorative />
+                </Link>
+              ) : (
+                <span className="shrink-0 self-start">
+                  <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" decorative />
+                </span>
+              )}
               <div className="min-w-0 flex-1">
                 <div>
                   <p className="flex flex-wrap items-baseline gap-x-2 text-[15px]">
-                    <Link to={profileHref} className="font-semibold text-ink hover:underline">
-                      {userLabel(comment.user)}
-                    </Link>
+                    {profileHref ? (
+                      <Link to={profileHref} className="font-semibold text-ink hover:underline">
+                        {userLabel(comment.user)}
+                      </Link>
+                    ) : (
+                      <span className="font-semibold text-ink">{userLabel(comment.user)}</span>
+                    )}
                     {date && comment.createdAt && (
                       <time dateTime={comment.createdAt} className="text-[13px] text-ink-soft">{date}</time>
                     )}

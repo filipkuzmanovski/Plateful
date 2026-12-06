@@ -143,6 +143,9 @@ test("a comment by someone in a block with me, on my own recipe: Delete stays, n
   expect(within(blocked).queryByRole('button', { name: /^like comment$/i })).not.toBeInTheDocument();
   expect(within(blocked).queryByRole('button', { name: /^dislike comment$/i })).not.toBeInTheDocument();
   expect(within(blocked).queryByRole('button', { name: /report/i })).not.toBeInTheDocument();
+  // Their profile would answer "not found", so the name is not a link.
+  expect(within(blocked).queryByRole('link')).not.toBeInTheDocument();
+  expect(within(normal).getAllByRole('link')[0]).toHaveAttribute('href', `/users/${otherUser.id}`);
   // Control: the same comment without the flag keeps all three.
   expect(within(normal).getByRole('button', { name: /^like comment$/i })).toBeInTheDocument();
   expect(within(normal).getByRole('button', { name: /^dislike comment$/i })).toBeInTheDocument();
