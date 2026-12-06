@@ -28,7 +28,7 @@ import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTest
  * Runs the notification read queries (list, unread count, mark read, retention) against the real Postgres, through
  * NotificationService so the row mapping is checked too. Opt-in: skipped unless SUPABASE_DB_PASSWORD is set, and
  * skipped until the backend has applied V22 (Flyway is disabled here so a test can never migrate the real database)
- * or when there are not 3 users of whom one is in no block with the other two.
+ * or when there are fewer than 3 users.
  * <p>
  * Live rows are never assumed absent: fixture notifications are dated a day in the future, so they are the newest
  * rows of their recipient, and counts are compared with a baseline taken first. Every fixture (posts, recipes,
@@ -61,41 +61,17 @@ class NotificationQueryDbTest {
         assumeTrue(Boolean.TRUE.equals(jdbc.queryForObject(
                         "SELECT to_regclass('public.notifications') IS NOT NULL", Boolean.class)),
                 "V22 is not applied yet (restart the backend)");
-        List<UUID> users = jdbc.queryForList("SELECT id FROM users ORDER BY id LIMIT 50", UUID.class);
-        List<UUID> trio = unblockedTrio(users);
-        assumeTrue(trio != null, "needs 3 users with no block between any two of them");
-        recipient = trio.get(0);
-        actor = trio.get(1);
-        other = trio.get(2);
+        List<UUID> users = jdbc.queryForList("SELECT id FROM users ORDER BY id LIMIT 3", UUID.class);
+        assumeTrue(users.size() == 3, "needs at least 3 users");
+        // no block among the three, so only the blocks a test adds filter the recipient's rows (rolled back)
+        jdbc.update("DELETE FROM blocks WHERE blocker_id IN (?, ?, ?) AND blocked_id IN (?, ?, ?)",
+                users.get(0), users.get(1), users.get(2), users.get(0), users.get(1), users.get(2));
+        recipient = users.get(0);
+        actor = users.get(1);
+        other = users.get(2);
         service = new NotificationService(notifications, new AvatarPaths("https://x/avatars/"));
         postId = newPost(recipient);
         seconds = 0;
-    }
-
-    private boolean blocked(UUID a, UUID b) {
-        return Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM blocks WHERE "
-                + "(blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?))",
-                Boolean.class, a, b, b, a));
-    }
-
-    /**
-     * A recipient, an actor and another person, where the recipient is in no block with either of the other two
-     * (the actor and the other person may be), so only the blocks a test adds filter the recipient's rows.
-     */
-    private List<UUID> unblockedTrio(List<UUID> users) {
-        for (UUID r : users) {
-            for (UUID a : users) {
-                if (a.equals(r) || blocked(r, a)) {
-                    continue;
-                }
-                for (UUID o : users) {
-                    if (!o.equals(r) && !o.equals(a) && !blocked(r, o)) {
-                        return List.of(r, a, o);
-                    }
-                }
-            }
-        }
-        return null;
     }
 
     private UUID newPost(UUID userId) {
@@ -181,13 +157,10 @@ class NotificationQueryDbTest {
 
     @Test
     void adminRecipientAlsoFiltered() {
-        List<UUID> admins = jdbc.queryForList("SELECT id FROM users WHERE is_admin ORDER BY id LIMIT 1", UUID.class);
-        assumeTrue(!admins.isEmpty(), "needs an admin");
-        UUID admin = admins.get(0);
-        // its own actor: anyone not in a block with the admin
-        UUID by = jdbc.queryForList("SELECT id FROM users WHERE id <> ? ORDER BY id", UUID.class, admin).stream()
-                .filter(u -> !blocked(admin, u)).findFirst().orElse(null);
-        assumeTrue(by != null, "needs someone not in a block with the admin");
+        // a fixture admin: the recipient made admin inside the rolled-back transaction
+        UUID admin = recipient;
+        jdbc.update("UPDATE users SET is_admin = true WHERE id = ?", admin);
+        UUID by = actor;
         UUID row = follow(admin, by);
         long before = service.unreadCount(admin).count();
         assertThat(firstPageIds(admin)).contains(row);

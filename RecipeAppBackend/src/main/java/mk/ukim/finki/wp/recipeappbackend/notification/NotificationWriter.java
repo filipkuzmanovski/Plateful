@@ -31,7 +31,7 @@ public class NotificationWriter {
         this.entityManager = entityManager;
     }
 
-    /** One row for a follow or a comment. The ids that do not apply are null. */
+    /** One row for a follow (at most one per recipient and actor) or a comment. The ids that do not apply are null. */
     @Transactional
     public void single(UUID recipientId, NotificationType type, UUID actorId,
                        UUID postId, UUID recipeId, UUID commentId) {
@@ -42,11 +42,16 @@ public class NotificationWriter {
             throw new IllegalArgumentException(type + " is grouped: use grouped()");
         }
         // CAST keeps a null id typed as uuid whatever type the driver binds a null with
+        // A follow is written once per (recipient, actor): following again after an unfollow adds nothing.
+        String onlyIfNew = type == NotificationType.FOLLOW
+                ? " WHERE NOT EXISTS (SELECT 1 FROM notifications n WHERE n.recipient_id = :recipientId "
+                + "AND n.actor_id = :actorId AND n.type = 'FOLLOW')"
+                : "";
         entityManager.createNativeQuery("""
                         INSERT INTO notifications (recipient_id, type, actor_id, post_id, recipe_id, comment_id)
-                        VALUES (:recipientId, :type, :actorId,
-                                CAST(:postId AS uuid), CAST(:recipeId AS uuid), CAST(:commentId AS uuid))
-                        """)
+                        SELECT :recipientId, :type, :actorId,
+                               CAST(:postId AS uuid), CAST(:recipeId AS uuid), CAST(:commentId AS uuid)
+                        """ + onlyIfNew)
                 .setParameter("recipientId", recipientId)
                 .setParameter("type", type.name())
                 .setParameter("actorId", Objects.requireNonNull(actorId, "actorId"))

@@ -132,6 +132,21 @@ class NotificationWriterDbTest {
     }
 
     @Test
+    void refollowWritesNoSecondRow() {
+        String count = "SELECT count(*) FROM notifications WHERE recipient_id = ? AND actor_id = ? "
+                + "AND type = 'FOLLOW'";
+        Integer before = jdbc.queryForObject(count, Integer.class, owner, first);
+
+        writer.single(owner, NotificationType.FOLLOW, first, null, null, null);
+        writer.single(owner, NotificationType.FOLLOW, first, null, null, null);
+
+        assertThat(jdbc.queryForObject(count, Integer.class, owner, first)).isEqualTo(before == 0 ? 1 : before);
+        // another actor still gets their own row
+        writer.single(owner, NotificationType.FOLLOW, second, null, null, null);
+        assertThat(jdbc.queryForObject(count, Integer.class, owner, second)).isGreaterThanOrEqualTo(1);
+    }
+
+    @Test
     void selfActionWritesNothing() {
         UUID comment = newPostComment(postId, owner);
         likePost(owner);
