@@ -26,7 +26,7 @@ const CANT_SHRINK_MESSAGE = "Your browser can't shrink this video. Try a shorter
 /** Posted files never change (every upload gets a new name), so they may be cached for a year. */
 const POST_CACHE_CONTROL = '31536000';
 
-type Phase = { kind: 'preparing'; pct: number } | { kind: 'uploading' } | null;
+type Phase = { kind: 'preparing'; pct: number } | { kind: 'uploading'; pct: number } | null;
 
 /**
  * The video step of a post: checks the clip, shrinks it in the browser, then uploads it and its poster.
@@ -106,10 +106,15 @@ export function PostVideoField({
         return;
       }
 
-      if (mounted.current) setPhase({ kind: 'uploading' });
+      if (mounted.current) setPhase({ kind: 'uploading', pct: 0 });
       const options = { cacheControl: POST_CACHE_CONTROL };
       const [clip, poster] = await Promise.allSettled([
-        uploadVideo(userId, upload, options),
+        uploadVideo(userId, upload, {
+          ...options,
+          onProgress: (pct) => {
+            if (mounted.current) setPhase({ kind: 'uploading', pct });
+          },
+        }),
         uploadPoster(userId, posterBlob, options),
       ]);
       if (clip.status === 'rejected' || poster.status === 'rejected') {
@@ -187,7 +192,7 @@ export function PostVideoField({
       {phase && (
         <p role="status" className="mt-2 flex items-center gap-2 text-[15px] text-ink-soft">
           <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-ink-soft" />
-          {phase.kind === 'preparing' ? `Preparing video… ${phase.pct}%` : 'Uploading video…'}
+          {phase.kind === 'preparing' ? `Preparing video… ${phase.pct}%` : `Uploading video… ${phase.pct}%`}
         </p>
       )}
       <p className="mt-2 text-[13px] text-ink-soft">MP4, WebM or MOV, up to {MAX_VIDEO_SECONDS} seconds and 50 MB.</p>

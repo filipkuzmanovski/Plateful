@@ -6192,6 +6192,22 @@ Deleted accounts leave no files behind
     rolled-back transaction, including as a throwaway role with no rights
     on posts or the queue.
 
+
+The video upload shows a percentage
+-----------------------------------
+  - What changed for you: while a post's video uploads, the status reads
+    "Uploading video... 42%" (whole numbers, moving as bytes go up).
+    Before, it only said "Uploading video..." (parked in PART 26).
+  - How: the storage client's upload has no progress callback, so a post
+    video now asks storage for a signed upload URL (your own session, the
+    same insert policy on your own folder) and sends the file with an
+    XMLHttpRequest, which reports the bytes sent. Same request storage-js
+    makes (x-upsert false, the post's year of caching). No service-role
+    key is involved.
+  - The percentage is the video's alone; the poster is tiny and uploads
+    alongside without counting. The recipe form's video picker is
+    unchanged and still says "Uploading video..." with no number.
+
 Your manual steps
 -----------------
   1. Restart the backend after merging so V18, V19, V20 and V21 run (they
