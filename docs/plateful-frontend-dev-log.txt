@@ -6077,3 +6077,27 @@ Not checked automatically
   - The DbTests (Following feed, blocks in both directions, V17 constraints)
     were run only by the controller, against the live database.
   - Backend tests were not run by the frontend task.
+
+
+
+################################################################################
+################################################################################
+ PART 28 — SOCIAL POLISH
+ Branch: fix/social-polish
+################################################################################
+################################################################################
+
+Usernames keep their capitals
+-----------------------------
+  - What changed for you: a username now shows exactly as typed. "Filip"
+    stays "Filip" on posts, comments and profiles. Before, every name was
+    forced to lower case.
+  - "Filip" and "filip" are still the same name: nobody else can take the
+    other spelling, reserved names (Admin, ADMIN) and names an admin reset
+    stay blocked in any case. You may change only the capitals of your own
+    name (filip to Filip).
+  - Existing names are all lower case and keep working unchanged.
+
+Your manual steps
+-----------------
+  1. Restart the backend after merging so V18 runs.

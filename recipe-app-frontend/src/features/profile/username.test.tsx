@@ -32,7 +32,7 @@ test('taken name shows the message and disables Save', async () => {
   );
   renderApp('/choose-username');
   await userEvent.type(await screen.findByLabelText('Username'), 'Chef.Anna');
-  expect(screen.getByLabelText('Username')).toHaveValue('chef.anna'); // lower-cased as you type
+  expect(screen.getByLabelText('Username')).toHaveValue('Chef.Anna'); // keeps the capitals as typed
   expect(await screen.findByText('That username is taken.')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   expectNoEmoji();

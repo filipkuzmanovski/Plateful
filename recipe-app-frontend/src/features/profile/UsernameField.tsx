@@ -11,13 +11,13 @@ const REASON_MESSAGES: Record<'format' | 'reserved' | 'taken', string> = {
   reserved: "That username isn't available.",
   taken: 'That username is taken.',
 };
-const FORMAT = /^(?!\.)(?!.*\.\.)(?!.*\.$)[a-z0-9._]{3,20}$/;
+const FORMAT = /^(?!\.)(?!.*\.\.)(?!.*\.$)[A-Za-z0-9._]{3,20}$/;
 
 type Check = { value: string; message: string | null };
 
 /**
  * The username input with its help text and a live (300 ms debounced) availability check.
- * `onValidChange` reports whether the current value may be saved; the person's own `current` name always may.
+ * `onValidChange` reports whether the current value may be saved; the person's own `current` name always may, in any capitalisation.
  */
 export function UsernameField({
   value,
@@ -34,7 +34,8 @@ export function UsernameField({
   // The last finished check; it only counts while it still describes the current value.
   const [check, setCheck] = useState<Check | null>(null);
 
-  const isCurrent = !!current && value === current;
+  // Unchanged, or only the capitals changed: it is still my own name, so the server's "taken" does not apply.
+  const isCurrent = !!current && value.toLowerCase() === current.toLowerCase();
   const localMessage = value === '' || isCurrent ? null : FORMAT.test(value) ? null : FORMAT_MESSAGE;
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export function UsernameField({
       <TextInput
         id={id}
         value={value}
-        onChange={(e) => onChange(e.target.value.toLowerCase())}
+        onChange={(e) => onChange(e.target.value)}
         required
         maxLength={20}
         autoCapitalize="none"

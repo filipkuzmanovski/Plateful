@@ -83,7 +83,7 @@ class FollowsSchemaDbTest {
 
     @Test
     void username_formatCheck() {
-        assertThatThrownBy(() -> newUser("Ana" + unique().substring(0, 5)))
+        assertThatThrownBy(() -> newUser("Ana!" + unique().substring(0, 5)))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

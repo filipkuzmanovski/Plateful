@@ -11,19 +11,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 class UsernameRulesTest {
 
     @Test
-    void normalizeTrimsAndLowerCases() {
-        assertThat(UsernameRules.normalize(" Ana.Cooks ")).isEqualTo("ana.cooks");
+    void normalizeTrimsAndKeepsCapitals() {
+        assertThat(UsernameRules.normalize(" Ana.Cooks ")).isEqualTo("Ana.Cooks");
         assertThat(UsernameRules.normalize(null)).isNull();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ana_1", "a.b", "abc", "a_b", "12345678901234567890"})
+    @ValueSource(strings = {"ana_1", "Filip", "a.b", "abc", "a_b", "12345678901234567890"})
     void validNamesHaveNoProblem(String name) {
         assertThat(UsernameRules.problem(name)).isEmpty();
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"ab", "123456789012345678901", ".ana", "ana.", "a..b", "ana!", "Ana", "a b", ""})
+    @ValueSource(strings = {"ab", "123456789012345678901", ".ana", "ana.", "a..b", "ana!", "a b", ""})
     void badFormatIsFormat(String name) {
         assertThat(UsernameRules.problem(name)).isEqualTo(Optional.of("format"));
     }
@@ -34,7 +34,7 @@ class UsernameRulesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"admin", "me", "plateful", "support", "undefined"})
+    @ValueSource(strings = {"admin", "Admin", "ME", "me", "plateful", "support", "undefined"})
     void reservedNamesAreReserved(String name) {
         assertThat(UsernameRules.problem(name)).isEqualTo(Optional.of("reserved"));
     }

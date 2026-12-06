@@ -158,7 +158,7 @@ public class UserService {
         boolean heldByOther = userRepository.findByUsername(username)
                 .map(u -> !u.getId().equals(self))
                 .orElse(false);
-        return heldByOther || retiredUsernameRepository.existsById(username);
+        return heldByOther || retiredUsernameRepository.existsById(UsernameRules.key(username));
     }
 
     private MyProfileDto toMyProfile(User user) {

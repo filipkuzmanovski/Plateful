@@ -81,6 +81,28 @@ test('saves username and names with PUT /me', async () => {
   expectNoEmoji();
 });
 
+test('changing only the capitals of my own name is allowed and saved as typed', async () => {
+  handlers();
+  let body: unknown;
+  server.use(
+    http.get(`${BASE}/api/users/username-available`, () => HttpResponse.json({ available: false, reason: 'taken' })),
+    http.put(`${BASE}/api/users/me`, async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ ...profileFixture, username: 'Jane_Doe' });
+    }),
+  );
+  await openSettings();
+  const user = screen.getByLabelText('Username');
+  await userEvent.clear(user);
+  await userEvent.type(user, 'Jane_Doe');
+  expect(user).toHaveValue('Jane_Doe');
+  expect(screen.queryByText('That username is taken.')).not.toBeInTheDocument();
+  const save = screen.getByRole('button', { name: 'Save profile' });
+  await waitFor(() => expect(save).toBeEnabled());
+  await userEvent.click(save);
+  await waitFor(() => expect(body).toEqual({ firstName: 'Jane', lastName: 'Doe', username: 'Jane_Doe' }));
+});
+
 test('Remove photo calls DELETE /me/avatar', async () => {
   handlers({ ...profileFixture, avatarUrl: 'https://x/a.webp' });
   let deleted = 0;

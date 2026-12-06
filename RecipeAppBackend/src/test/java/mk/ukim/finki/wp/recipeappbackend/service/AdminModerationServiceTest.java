@@ -560,6 +560,20 @@ class AdminModerationServiceTest {
     }
 
     @Test
+    void resetUsername_retiresCapitalisedNamesLowerCased_andComparesTheReportedNameIgnoringCase() {
+        User u = lockedProfile("Tia.Rude", null);
+        newestOpenReport("tia.rude", null); // same name as the current one, only the case differs
+        when(reportRepository.actionOpenForUser(profileId)).thenReturn(1);
+
+        service.resetUsername(adminId, profileId, "Rude");
+
+        assertThat(u.getUsername()).isNull();
+        ArgumentCaptor<RetiredUsername> retired = ArgumentCaptor.forClass(RetiredUsername.class);
+        verify(retiredRepository).save(retired.capture()); // once: the reported name is the same name
+        assertThat(retired.getValue().getUsername()).isEqualTo("tia.rude");
+    }
+
+    @Test
     void resetUsername_afterARename_doesNotRetireAnAlreadyRetiredNameTwice() {
         lockedProfile("tia.new", null);
         newestOpenReport("tia.rude", null);

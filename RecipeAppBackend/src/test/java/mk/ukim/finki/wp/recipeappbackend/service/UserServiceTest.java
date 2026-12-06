@@ -67,14 +67,15 @@ class UserServiceTest {
     }
 
     @Test
-    void updateProfileSetsNormalizedUsername() {
+    void updateProfileKeepsTheCapitalsTyped() {
         User u = user(me, null);
         when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(u));
-        when(userRepository.findByUsername("ana.cooks")).thenReturn(Optional.empty());
+        when(userRepository.findByUsername("Ana.Cooks")).thenReturn(Optional.empty());
 
         MyProfileDto dto = service.updateProfile(me, new UserCreateDto("Ana", "K", " Ana.Cooks "));
 
-        assertThat(dto.username()).isEqualTo("ana.cooks");
+        assertThat(dto.username()).isEqualTo("Ana.Cooks");
+        assertThat(u.getUsername()).isEqualTo("Ana.Cooks");
         assertThat(u.getFirstName()).isEqualTo("Ana");
     }
 
@@ -101,9 +102,52 @@ class UserServiceTest {
     @Test
     void updateProfileRefusesNameAnotherUserHasCaseInsensitively() {
         when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
-        when(userRepository.findByUsername("ana")).thenReturn(Optional.of(user(other, "ana")));
+        when(userRepository.findByUsername("Filip")).thenReturn(Optional.of(user(other, "filip")));
 
-        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "ANA")), "taken");
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "Filip")), "taken");
+    }
+
+    @Test
+    void updateProfileRefusesAReservedNameInAnyCase() {
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "Admin")), "reserved");
+    }
+
+    @Test
+    void updateProfileRefusesALowerCaseRetiredNameTypedWithCapitals() {
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
+        when(retiredRepository.existsById("bob")).thenReturn(true);
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "Bob")), "taken");
+    }
+
+    @Test
+    void updateProfileAllowsChangingOnlyTheCaseOfOwnName() {
+        User u = user(me, "filip");
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(u));
+        when(userRepository.findByUsername("Filip")).thenReturn(Optional.of(u)); // the case-insensitive lookup finds me
+
+        assertThat(service.updateProfile(me, new UserCreateDto("A", "B", "Filip")).username()).isEqualTo("Filip");
+        assertThat(u.getUsername()).isEqualTo("Filip");
+    }
+
+    @Test
+    void updateProfileMapsAUniqueIndexRaceToTaken() {
+        when(userRepository.findForUpdateById(me)).thenReturn(Optional.of(user(me, null)));
+        org.mockito.Mockito.doThrow(new org.springframework.dao.DataIntegrityViolationException("dup"))
+                .when(userRepository).flush();
+
+        assertInvalid(() -> service.updateProfile(me, new UserCreateDto("A", "B", "filip")), "taken");
+    }
+
+    @Test
+    void checkAvailableTreatsCaseVariantsAsTheSameName() {
+        when(userRepository.findByUsername("filip")).thenReturn(Optional.of(user(other, "Filip")));
+        when(userRepository.findByUsername("Filip")).thenReturn(Optional.of(user(other, "filip")));
+
+        assertThat(service.checkAvailable("filip")).isEqualTo(new UsernameAvailabilityDto(false, "taken"));
+        assertThat(service.checkAvailable("Filip")).isEqualTo(new UsernameAvailabilityDto(false, "taken"));
     }
 
     @Test
@@ -150,13 +194,13 @@ class UserServiceTest {
     }
 
     @Test
-    void getOrCreateSavesNormalizedUsername() {
+    void getOrCreateSavesTheUsernameWithItsCapitals() {
         when(userRepository.findById(me)).thenReturn(Optional.empty());
         when(userRepository.saveAndFlush(any(User.class))).thenAnswer(i -> i.getArgument(0));
 
         MyProfileDto dto = service.getOrCreate(me, "a@b.c", new UserCreateDto("A", "B", "Ana_1"));
 
-        assertThat(dto.username()).isEqualTo("ana_1");
+        assertThat(dto.username()).isEqualTo("Ana_1");
     }
 
     @Test
@@ -184,7 +228,7 @@ class UserServiceTest {
 
     @Test
     void checkAvailableReasons() {
-        when(userRepository.findByUsername("taken1")).thenReturn(Optional.of(user(other, "taken1")));
+        when(userRepository.findByUsername("Taken1")).thenReturn(Optional.of(user(other, "taken1")));
         when(retiredRepository.existsById("old1")).thenReturn(true);
 
         assertThat(service.checkAvailable("ab")).isEqualTo(new UsernameAvailabilityDto(false, "format"));
