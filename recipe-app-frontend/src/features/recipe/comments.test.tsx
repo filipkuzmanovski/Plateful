@@ -169,3 +169,20 @@ test('recipe credit and comments show usernames and never a real name', async ()
   expect(screen.getAllByText('@bob_smith').length).toBeGreaterThan(0);
   expect(document.body.textContent).not.toMatch(/Realfirst|Reallast/);
 });
+
+test('a comment author opens their profile: others at /users/:id, my own at /me', async () => {
+  const bob = commentFixture({ id: 'c-2', user: otherUser, body: 'From Bob' });
+  const anon = commentFixture({ id: 'c-3', user: { id: 'u-3', username: null, avatarUrl: null }, body: 'From nobody' });
+  stubPage({ comments: [commentFixture(), bob, anon] });
+  server.use(
+    http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json(otherUser)),
+    http.get(`${BASE}/api/users/u-2/recipes`, () => HttpResponse.json(pageOf([]))),
+  );
+  renderApp('/recipes/r-1');
+  const mine = await screen.findByRole('link', { name: '@jane_doe' });
+  expect(mine).toHaveAttribute('href', '/me');
+  expect(screen.getByRole('link', { name: 'Plateful cook' })).toHaveAttribute('href', '/users/u-3');
+  await userEvent.click(screen.getByRole('link', { name: '@bob_smith' }));
+  expect(await screen.findByRole('heading', { name: '@bob_smith' })).toBeInTheDocument();
+  expectNoEmoji();
+});

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { MessageCircle, Pencil, ShieldX, ThumbsDown, ThumbsUp, Trash2, type LucideIcon } from 'lucide-react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -245,15 +246,19 @@ export function CommentsSection({
           const canRemove = !!profile?.isAdmin && !isAuthor;
           const canDelete = isAuthor || (!canRemove && recipeOwnerId !== null && profile?.id === recipeOwnerId);
           const date = formatDate(comment.createdAt);
+          const profileHref = isAuthor ? '/me' : `/users/${comment.user.id}`;
           return (
             <li key={comment.id} className="flex gap-3 py-5">
-              <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" decorative />
+              {/* The avatar link is a pointer for the mouse only: the name link beside it carries the label. */}
+              <Link to={profileHref} aria-hidden="true" tabIndex={-1} className="shrink-0 self-start">
+                <Avatar url={comment.user.avatarUrl} name={comment.user.username ?? PLACEHOLDER_NAME} size="md" decorative />
+              </Link>
               <div className="min-w-0 flex-1">
                 <div>
                   <p className="flex flex-wrap items-baseline gap-x-2 text-[15px]">
-                    <span className="font-semibold text-ink">
+                    <Link to={profileHref} className="font-semibold text-ink hover:underline">
                       {userLabel(comment.user)}
-                    </span>
+                    </Link>
                     {date && comment.createdAt && (
                       <time dateTime={comment.createdAt} className="text-[13px] text-ink-soft">{date}</time>
                     )}

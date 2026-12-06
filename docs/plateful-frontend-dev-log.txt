@@ -6098,6 +6098,15 @@ Usernames keep their capitals
     name (filip to Filip).
   - Existing names are all lower case and keep working unchanged.
 
+Comment authors open their profile
+----------------------------------
+  - What changed for you: on recipe comments and on the comments sheet over
+    a feed video, the author's avatar and name are now links to that
+    person's profile (your own comment goes to your own profile). A comment
+    by someone with no username shows "Plateful cook" and still links. From
+    the feed, the link leaves the feed.
+  - No backend change: comments already carried the author's id.
+
 Your manual steps
 -----------------
   1. Restart the backend after merging so V18 runs.

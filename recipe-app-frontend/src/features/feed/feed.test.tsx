@@ -401,6 +401,28 @@ test('commentsOpenAsSheet_andUsePostEndpoints', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 });
 
+test('commentAuthor_opensTheirProfile_fromTheFeedSheet', async () => {
+  stubFeed([post(1, { commentCount: 1 })]);
+  server.use(
+    http.get(`${BASE}/api/posts/p-1/comments`, () =>
+      HttpResponse.json(pageOf([commentFixture({ id: 'c-9', body: 'Looks great', user: { id: 'u-2', username: 'bob_smith', avatarUrl: null } })])),
+    ),
+    http.get(`${BASE}/api/posts/p-1/comments/reactions/me`, () => HttpResponse.json({})),
+    http.get(`${BASE}/api/reports/mine`, () => HttpResponse.json({ recipeIds: [], postIds: [], commentIds: [] })),
+    http.get(`${BASE}/api/users/u-2`, () => HttpResponse.json({ id: 'u-2', username: 'bob_smith', avatarUrl: null })),
+    http.get(`${BASE}/api/users/u-2/recipes`, () => HttpResponse.json(pageOf([]))),
+  );
+  const user = userEvent.setup();
+  renderApp('/feed');
+  await user.click(await screen.findByRole('button', { name: 'Comments' }));
+  const sheet = await screen.findByRole('dialog', { name: /comments/i });
+  const link = await within(sheet).findByRole('link', { name: '@bob_smith' });
+  expect(link).toHaveAttribute('href', '/users/u-2');
+  await user.click(link);
+  expect(await screen.findByRole('heading', { name: '@bob_smith' })).toBeInTheDocument();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+});
+
 test('postingAComment_doesNotRefetchFeed_andBumpsCount', async () => {
   const requests = stubFeed([post(1, { commentCount: 1 })]);
   server.use(
