@@ -6241,3 +6241,37 @@ Your manual steps
      SUPABASE_SERVICE_ROLE_KEY must be set, as for post deletes.
   6. Type a capitalised username (for example Filip) in Edit profile and
      check it stays capitalised after saving.
+
+
+
+################################################################################
+################################################################################
+ PART 29 — NOTIFICATIONS
+ Branch: feature/notifications
+################################################################################
+################################################################################
+
+Task 1 - the notifications table and the writer
+-----------------------------------------------
+  - What changed: a new table, notifications (V22), and the code that writes
+    to it. Nothing calls it yet (Task 2 does), so there is nothing to see in
+    the app.
+  - One row per follow or comment. Likes and ratings are grouped: one row per
+    person told, kind and post/recipe/comment. A new person liking bumps that
+    row (latest person, time now, unread again). The count of people is
+    worked out again from the likes, ratings or comment likes each time, so
+    someone who unlikes and likes again is counted once. The same person
+    again changes nothing, and a row already read stays read.
+  - Nothing is written for your own action on your own thing, or when there
+    is nobody to tell (a dataset recipe has no owner).
+  - Deleting the post, recipe, comment or either account deletes the rows
+    about it. Row level security is on with no policies, like every table.
+  - Files: V22__notifications.sql, model/entities/Notification.java and
+    NotificationType.java, repository/NotificationRepository.java,
+    notification/NotificationWriter.java.
+  - Tests: NotificationWriterDbTest, 8 tests. They passed against a
+    throwaway local Postgres 18 with all 22 migrations applied. Against the
+    real database every database test (this one and the older ones) fails
+    to start until V22 is live, with "missing table [notifications]": the
+    schema check runs before any test can skip. Restarting the backend
+    applies V22 and fixes that.
