@@ -6129,6 +6129,15 @@ Blocked authors' comments on your own content
   - Backend: comments carry authorInBlock, worked out with one query per
     page of comments. No migration, nothing to run.
 
+Comment counts leave out hidden comments
+----------------------------------------
+  - What changed for you: the comment number on recipe cards, on the recipe
+    page and in the "most comments" browse order now counts only shown
+    comments. A comment hidden by three reports stops counting, and counts
+    again if an admin dismisses the reports. (The video overlay already did
+    this.) Counts are still the same for every viewer.
+  - Backend only. No migration, nothing to run.
+
 Your manual steps
 -----------------
   1. Restart the backend after merging so V18 runs.

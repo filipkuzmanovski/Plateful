@@ -192,7 +192,8 @@ public final class RecipeSpecifications {
             Subquery<Long> commentCountQ = query.subquery(Long.class);
             Root<RecipeComment> cc = commentCountQ.from(RecipeComment.class);
             commentCountQ.select(cb.count(cc));
-            commentCountQ.where(cb.equal(cc.get("recipe"), root));
+            // shown comments only, so the order matches the count on the card
+            commentCountQ.where(cb.equal(cc.get("recipe"), root), cb.isNull(cc.get("hiddenAt")));
 
             Expression<?> createdAt = root.get("createdAt");
             Order newestFirst = cb.desc(createdAt);

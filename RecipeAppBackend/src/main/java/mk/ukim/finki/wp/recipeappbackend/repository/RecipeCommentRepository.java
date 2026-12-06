@@ -96,7 +96,8 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
     @Query("SELECT c FROM RecipeComment c LEFT JOIN FETCH c.user WHERE c.id IN :ids")
     List<RecipeComment> findWithAuthorByIdIn(@Param("ids") Collection<UUID> ids);
 
-    long countByRecipeId(UUID recipeId);
+    // Comments people see counted: a hidden comment (hidden_at set) is left out, like the post counts.
+    long countByRecipeIdAndHiddenAtIsNull(UUID recipeId);
 
     // BUGFIX (review issue #6, N+1 aggregates): batched variant for recipe
     // LIST pages — comment counts for all visible recipes in one GROUP BY
@@ -106,7 +107,7 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
             SELECT new mk.ukim.finki.wp.recipeappbackend.model.projection.RecipeCommentCount(
                 c.recipe.id, COUNT(c))
             FROM RecipeComment c
-            WHERE c.recipe.id IN :recipeIds
+            WHERE c.recipe.id IN :recipeIds AND c.hiddenAt IS NULL
             GROUP BY c.recipe.id
             """)
     List<RecipeCommentCount> findCommentCounts(@Param("recipeIds") Collection<UUID> recipeIds);
