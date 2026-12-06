@@ -97,6 +97,7 @@ test('phoneHiddenHeaderLinksNeverCarryABareDisplayClass', async () => {
     await header.findByRole('link', { name: 'Reports, 3 open' }),
     header.getByRole('link', { name: 'New recipe' }),
     header.getByRole('link', { name: 'Browse' }),
+    header.getByRole('link', { name: 'Notifications' }),
   ];
   for (const link of wideOnly) {
     const tokens = link.className.split(/\s+/);
@@ -149,7 +150,8 @@ test('bellNoBadgeAtZero', async () => {
   renderApp('/');
 
   const bell = await within(screen.getByRole('banner')).findByRole('link', { name: 'Notifications' });
-  expect(bell).toHaveTextContent('');
+  expect(within(bell).queryByText(/\d/)).toBeNull();
+  expect(within(bell).queryByText('9+')).toBeNull();
 });
 
 test('badgeCapsAtNinePlus', async () => {

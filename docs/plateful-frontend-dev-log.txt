@@ -6382,5 +6382,22 @@ Manual test steps (PART 29)
      with ?comment= for the comment).
   3. Like the post, the recipe and the comment with a third account C. Check
      that A's row reads "and 1 other".
-  4. Have A block B. Check that B's rows disappear from A's notifications.
+  4. Have A block B. After step 3, C is the latest actor on the like rows, so
+     the "@C and 1 other" like rows stay. Check that only B's follow, comment
+     rows and rating row disappear from A's notifications.
   5. Check that the bell badge clears after A opens the notifications page.
+
+Final fixes (PART 29)
+---------------------
+  - Following again after an unfollow no longer writes a second FOLLOW
+    notification (NotificationWriter.single skips it when one from that actor
+    already exists). The notification DB tests no longer skip on blocks or a
+    missing admin: they clear blocks among the first 3 users and make one an
+    admin inside the rolled-back transaction.
+  - The header bell is wide-only (phones use the menu item). The unread dot is
+    hidden from screen readers and the row text starts with a hidden "Unread: ".
+    The unread count is always stale on focus. Blocking someone refreshes the
+    notifications queries. The privacy paragraph no longer over-claims.
+  - Files: NotificationWriter.java, NotificationQueryDbTest.java,
+    NotificationWriterDbTest.java, AppShell.tsx, NotificationItem.tsx,
+    useUnreadCount.ts, BlockDialog.tsx, PrivacyPage.tsx and their tests.

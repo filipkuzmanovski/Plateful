@@ -91,7 +91,7 @@ function NotificationsLink() {
     <NavLink
       to="/notifications"
       aria-label={bellLabel(count)}
-      className={(s) => `${navLink(s)} gap-1.5`}
+      className={(s) => `${wideOnly(s)} gap-1.5`}
     >
       <Bell aria-hidden="true" className="size-4" />
       {count > 0 && <CountBadge count={count} />}

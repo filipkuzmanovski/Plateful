@@ -217,7 +217,7 @@ test('following refreshes my own profile counts and the followed profile', async
   });
 });
 
-test('blocking refreshes the feed, posts, recipes, lists and my own counts', async () => {
+test('blocking refreshes the feed, posts, recipes, lists, notifications and my own counts', async () => {
   baseHandlers();
   server.use(http.put(`${BASE}/api/users/u-2/block`, () => new HttpResponse(null, { status: 204 })));
   const qc = newTestQueryClient();
@@ -228,7 +228,7 @@ test('blocking refreshes the feed, posts, recipes, lists and my own counts', asy
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Block' }));
   await vi.waitFor(() => {
     const keys = invalidatedKeys(spy);
-    for (const k of [['user', 'u-1'], ['user', 'u-2'], ['feed'], ['userPosts'], ['userRecipes'], ['followers'], ['following']]) {
+    for (const k of [['user', 'u-1'], ['user', 'u-2'], ['feed'], ['userPosts'], ['userRecipes'], ['followers'], ['following'], ['notifications']]) {
       expect(keys).toContain(JSON.stringify(k));
     }
   });

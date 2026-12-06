@@ -9,6 +9,7 @@ export function useUnreadCount(): number {
     queryKey: notificationKeys.unread,
     queryFn: getUnreadCount,
     enabled: status === 'ready' && !!profile,
+    staleTime: 0,
     refetchInterval: 60_000,
     refetchIntervalInBackground: false,
     refetchOnWindowFocus: true,

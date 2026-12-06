@@ -185,9 +185,9 @@ describe('Privacy Policy', () => {
     await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' });
     const section = document.getElementById('profiles-follows-blocking')!;
     expect(section).toHaveTextContent(
-      'Notifications. When you follow someone, or like, rate or comment on their posts, recipes or comments, ' +
-        'they get a notification showing your username and photo. Saves are never notified. ' +
-        'Notifications are deleted after 90 days.',
+      'Notifications. When you follow someone, like, rate or comment on their posts or recipes, ' +
+        'or like their comments, they get a notification showing your username and photo. Saves are never ' +
+        'notified. Notifications are deleted after 90 days.',
     );
     expectNoEmoji(section);
   });

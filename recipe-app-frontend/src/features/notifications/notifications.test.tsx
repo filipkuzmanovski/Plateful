@@ -113,6 +113,8 @@ test('unreadDotOnlyOnUnread', async () => {
   renderApp('/notifications');
   await screen.findAllByText('@ana followed you');
   expect(screen.getAllByTestId('unread-dot')).toHaveLength(1);
+  expect(screen.getByTestId('unread-dot')).toHaveAttribute('aria-hidden', 'true');
+  expect(screen.getAllByText('Unread:')).toHaveLength(1);
 });
 
 test('a revisit marks read from the new first item, not the cached one', async () => {

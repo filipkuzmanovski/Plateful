@@ -14,10 +14,13 @@ export default function NotificationItem({ n, myId, now }: { n: Notification; my
       >
         <Avatar url={n.actor.avatarUrl} name={n.actor.username ?? PLACEHOLDER_NAME} size="md" decorative />
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] text-ink">{notificationText(n)}</span>
+          <span className="block text-[15px] text-ink">
+            {!n.read && <span className="sr-only">Unread: </span>}
+            {notificationText(n)}
+          </span>
           <span className="block text-[13px] text-ink-soft">{relativeTime(n.createdAt, now)}</span>
         </span>
-        {!n.read && <span data-testid="unread-dot" aria-label="Unread" role="img" className="mt-2 size-2 shrink-0 rounded-full bg-accent" />}
+        {!n.read && <span data-testid="unread-dot" aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-accent" />}
       </Link>
     </li>
   );
