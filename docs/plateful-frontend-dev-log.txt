@@ -6323,3 +6323,20 @@ Task 3 - reading notifications, and deleting old ones
   - Tests: NotificationControllerTest (6), NotificationServiceTest (4),
     NotificationRetentionJobTest (4), NotificationQueryDbTest (9, against the
     real database, everything rolled back). All pass.
+
+- Task 4: the notification bell in the header
+  - New api/notifications.ts (getNotifications, getUnreadCount,
+    markNotificationsRead, the Notification types and the query keys
+    ['notifications','unread'] and ['notifications','list']) and
+    features/notifications/useUnreadCount.ts (polls every 60 s, only while the
+    tab is visible, only for a signed-in user with a profile).
+  - AppShell: a bell link to /notifications left of the profile menu and a
+    "Notifications" item in the user menu on phones. Accessible name is
+    "Notifications" or "Notifications, N unread" (real N). CountBadge now
+    shows "9+" above 9, which the Reports badge gets too.
+  - Files: src/api/notifications.ts, src/features/notifications/useUnreadCount.ts,
+    src/components/AppShell.tsx, src/test/server.ts (default unread-count
+    handler), src/components/appShell.test.tsx.
+  - Tests: 5 new in appShell.test.tsx (bell hidden signed out, shows count,
+    no badge at zero, 9+ cap, phone menu item). appShell and admin tests pass,
+    tsc -b clean.

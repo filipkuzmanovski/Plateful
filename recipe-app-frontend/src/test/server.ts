@@ -13,5 +13,7 @@ export const server = setupServer(
   http.get('http://localhost:8080/api/users/username-available', () => HttpResponse.json({ available: true, reason: null })),
   // The profile and Saved views list posts; most tests have none.
   http.get('http://localhost:8080/api/users/me/saved-posts', () => HttpResponse.json(emptyPage)),
+  // The header bell asks for the unread count of any signed-in user.
+  http.get('http://localhost:8080/api/notifications/unread-count', () => HttpResponse.json({ count: 0 })),
   http.get('http://localhost:8080/api/users/:id/posts', () => HttpResponse.json(emptyPage)),
 );
