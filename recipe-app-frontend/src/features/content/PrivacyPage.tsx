@@ -251,6 +251,11 @@ export default function PrivacyPage() {
                 Blocking is private. The person you block is not told, and nobody else can see who you have blocked.
               </p>
               <p>
+                <Strong>Notifications.</Strong> When you follow someone, or like, rate or comment on their posts, recipes
+                or comments, they get a notification showing your username and photo. Saves are never notified.
+                Notifications are deleted after 90 days.
+              </p>
+              <p>
                 Profile photos are kept in Supabase Storage. A photo is deleted from Supabase Storage when you remove or
                 replace it.
               </p>

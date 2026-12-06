@@ -180,6 +180,18 @@ describe('Privacy Policy', () => {
     expect(section).toHaveTextContent('deleted from Supabase Storage when you remove or replace it');
   });
 
+  test('says who gets a notification, what it shows, and the 90-day deletion', async () => {
+    renderApp('/privacy');
+    await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' });
+    const section = document.getElementById('profiles-follows-blocking')!;
+    expect(section).toHaveTextContent(
+      'Notifications. When you follow someone, or like, rate or comment on their posts, recipes or comments, ' +
+        'they get a notification showing your username and photo. Saves are never notified. ' +
+        'Notifications are deleted after 90 days.',
+    );
+    expectNoEmoji(section);
+  });
+
   test('has a Posts part saying what is stored, watched posts and re-encoding', async () => {
     renderApp('/privacy');
     await screen.findByRole('heading', { level: 1, name: 'Privacy Policy' });

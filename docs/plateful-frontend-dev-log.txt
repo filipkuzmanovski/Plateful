@@ -6357,3 +6357,30 @@ Task 5 - the notifications page
     src/AppRoutes.tsx.
   - Tests: notificationText.test.ts and notifications.test.tsx (29 with
     appShell tests, all pass), tsc -b clean.
+
+Task 6 - Privacy paragraph and manual steps
+-------------------------------------------
+  - What changed: the Privacy Policy gets a "Notifications" paragraph in the
+    "Profiles, follows and blocking" part. It says who gets a notification
+    (followers, and people who like, rate or comment on posts, recipes or
+    comments), that it shows your username and photo, that saves are never
+    notified, and that notifications are deleted after 90 days.
+  - legalLastUpdated was not bumped: site.ts holds the user's own uncommitted
+    edits, so it was left alone. Bump it when those edits are committed.
+  - Files: src/features/content/PrivacyPage.tsx, src/features/content/content.test.tsx.
+  - Tests: one new test in content.test.tsx asserts the paragraph text and
+    that it has no emoji. content.test.tsx passes (44 tests), tsc -b clean.
+
+Manual test steps (PART 29)
+---------------------------
+  1. Restart the dev backend so V22 (notifications) applies, if it has not
+     already.
+  2. With two accounts (A and B), have B follow A, comment on one of A's posts
+     and one of A's recipes, and like A's post, A's recipe and A's comment.
+     Have B rate A's recipe. Check that each one appears in A's notifications
+     with the right link (the profile, the post, the recipe, and the recipe
+     with ?comment= for the comment).
+  3. Like the post, the recipe and the comment with a third account C. Check
+     that A's row reads "and 1 other".
+  4. Have A block B. Check that B's rows disappear from A's notifications.
+  5. Check that the bell badge clears after A opens the notifications page.
