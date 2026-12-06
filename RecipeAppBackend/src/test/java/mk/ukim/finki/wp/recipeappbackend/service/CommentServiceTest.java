@@ -16,6 +16,9 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.Post;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.RecipeComment;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.CommentReaction;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
 import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.CommentReactionRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
@@ -24,6 +27,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -44,6 +48,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** Spec 3.2: a hidden comment is listed only for its author and admins, and takes no edits or new reactions. */
@@ -63,6 +68,7 @@ class CommentServiceTest {
     private PostRepository postRepository;
     private CommentService commentService;
     private ReactionService reactionService;
+    private ApplicationEventPublisher events;
 
     private BlockRepository blockRepository;
     private RecipeRepository recipeRepository;
@@ -86,11 +92,12 @@ class CommentServiceTest {
                 visibility, postVisibility, blocks);
         UserRepository userRepository = mock(UserRepository.class);
         when(userRepository.findById(any())).thenAnswer(inv -> Optional.of(User.builder().id(inv.getArgument(0)).build()));
+        events = mock(ApplicationEventPublisher.class);
         commentService = new CommentService(commentRepository, reactionRepository, recipeRepository,
                 postRepository, userRepository, visibility, postVisibility, parents, new AvatarPaths("https://x/avatars"), usernameGuard,
-                blocks);
+                blocks, events);
         reactionService = new ReactionService(reactionRepository, commentRepository, visibility, parents,
-                new AvatarPaths("https://x/avatars"), usernameGuard, blocks);
+                new AvatarPaths("https://x/avatars"), usernameGuard, blocks, events);
 
         recipe = Recipe.builder().id(UUID.randomUUID()).title("Soup").status(RecipeStatus.APPROVED)
                 .everApproved(true).user(User.builder().id(recipeAuthorId).build()).build();
@@ -562,5 +569,116 @@ class CommentServiceTest {
         assertThat(commentService.getForRecipe(adminId, recipe.getId(), page).getContent().get(0).authorInBlock()).isFalse();
         assertThat(commentService.getForRecipe(null, recipe.getId(), page).getContent().get(0).authorInBlock()).isFalse();
         assertThat(commentService.getForRecipe(commenterId, recipe.getId(), page).getContent().get(0).authorInBlock()).isFalse();
+    }
+
+    // ---- notification events ----
+
+    private void saveAssignsId(UUID id) {
+        when(commentRepository.save(any(RecipeComment.class))).thenAnswer(inv -> {
+            RecipeComment c = inv.getArgument(0);
+            c.setId(id);
+            return c;
+        });
+    }
+
+    @Test
+    void add_publishesARecipeCommentEventForTheRecipeOwner() {
+        UUID newId = UUID.randomUUID();
+        saveAssignsId(newId);
+
+        commentService.add(strangerId, recipe.getId(), new RecipeCommentCreateDto("Hi"));
+
+        verify(events).publishEvent(new NotificationEvent(recipeAuthorId, NotificationType.RECIPE_COMMENT,
+                strangerId, null, recipe.getId(), newId));
+    }
+
+    @Test
+    void add_onYourOwnRecipe_publishesNothing() {
+        commentService.add(recipeAuthorId, recipe.getId(), new RecipeCommentCreateDto("Hi"));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void add_onARecipeWithoutAnOwner_publishesNothing() {
+        recipe.setUser(null);
+
+        commentService.add(strangerId, recipe.getId(), new RecipeCommentCreateDto("Hi"));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void addToPost_publishesAPostCommentEventForThePostAuthor() {
+        UUID newId = UUID.randomUUID();
+        saveAssignsId(newId);
+        Post live = post(null);
+
+        commentService.addToPost(strangerId, live.getId(), new RecipeCommentCreateDto("Yum"));
+
+        verify(events).publishEvent(new NotificationEvent(recipeAuthorId, NotificationType.POST_COMMENT,
+                strangerId, live.getId(), null, newId));
+    }
+
+    @Test
+    void addToPost_onYourOwnPost_publishesNothing() {
+        Post live = post(null);
+
+        commentService.addToPost(recipeAuthorId, live.getId(), new RecipeCommentCreateDto("Yum"));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void react_newLike_publishesACommentLikeEventCarryingOnlyTheCommentId() {
+        // a recipe comment and a post comment alike: no post id, no recipe id
+        RecipeComment onRecipe = shown;
+        RecipeComment onPost = postComment(post(null), null);
+
+        reactionService.react(strangerId, onRecipe.getId(), new CommentReactionCreateDto(true));
+        reactionService.react(strangerId, onPost.getId(), new CommentReactionCreateDto(true));
+
+        verify(events).publishEvent(new NotificationEvent(commenterId, NotificationType.COMMENT_LIKE,
+                strangerId, null, null, onRecipe.getId()));
+        verify(events).publishEvent(new NotificationEvent(commenterId, NotificationType.COMMENT_LIKE,
+                strangerId, null, null, onPost.getId()));
+    }
+
+    @Test
+    void react_dislikeSwitchedToLike_publishes() {
+        CommentReaction was = CommentReaction.builder().isLike(false).build();
+        when(reactionRepository.findByCommentIdAndUserId(shown.getId(), strangerId)).thenReturn(Optional.of(was));
+
+        reactionService.react(strangerId, shown.getId(), new CommentReactionCreateDto(true));
+
+        verify(events).publishEvent(new NotificationEvent(commenterId, NotificationType.COMMENT_LIKE,
+                strangerId, null, null, shown.getId()));
+    }
+
+    @Test
+    void react_likeAgain_publishesNothing() {
+        CommentReaction was = CommentReaction.builder().isLike(true).build();
+        when(reactionRepository.findByCommentIdAndUserId(shown.getId(), strangerId)).thenReturn(Optional.of(was));
+
+        reactionService.react(strangerId, shown.getId(), new CommentReactionCreateDto(true));
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void react_dislike_publishesNothing() {
+        reactionService.react(strangerId, shown.getId(), new CommentReactionCreateDto(false));
+        CommentReaction was = CommentReaction.builder().isLike(true).build();
+        when(reactionRepository.findByCommentIdAndUserId(shown.getId(), strangerId)).thenReturn(Optional.of(was));
+        reactionService.react(strangerId, shown.getId(), new CommentReactionCreateDto(false)); // like switched to dislike
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void react_onYourOwnComment_publishesNothing() {
+        reactionService.react(commenterId, shown.getId(), new CommentReactionCreateDto(true));
+
+        verifyNoInteractions(events);
     }
 }

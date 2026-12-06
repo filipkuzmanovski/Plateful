@@ -38,8 +38,9 @@ vi.mock('@/auth/supabaseClient', () => ({
   },
 }));
 
-function serve(profile: MyProfile, open = 3) {
+function serve(profile: MyProfile, open = 3, unread = 0) {
   server.use(
+    http.get(`${BASE}/api/notifications/unread-count`, () => HttpResponse.json({ count: unread })),
     http.get(`${BASE}/api/users/me`, () => HttpResponse.json(profile)),
     http.get(`${BASE}/api/recipes`, () => HttpResponse.json(pageOf([]))),
     http.get(`${BASE}/api/admin/reports/count`, () => HttpResponse.json({ count: open })),
@@ -96,6 +97,7 @@ test('phoneHiddenHeaderLinksNeverCarryABareDisplayClass', async () => {
     await header.findByRole('link', { name: 'Reports, 3 open' }),
     header.getByRole('link', { name: 'New recipe' }),
     header.getByRole('link', { name: 'Browse' }),
+    header.getByRole('link', { name: 'Notifications' }),
   ];
   for (const link of wideOnly) {
     const tokens = link.className.split(/\s+/);
@@ -123,6 +125,54 @@ test('userMenuItemsOnlyForPhonesDoNotCarryHiddenOrInlineDisplayConflicts', async
   }
 });
 
+test('bellHiddenSignedOut', async () => {
+  mocks.signedIn = false;
+  server.use(http.get(`${BASE}/api/recipes`, () => HttpResponse.json(pageOf([]))));
+  renderApp('/');
+
+  await screen.findByRole('link', { name: 'Sign in' });
+  expect(screen.queryByRole('link', { name: /notifications/i })).not.toBeInTheDocument();
+  expectNoEmoji();
+});
+
+test('bellShowsUnreadCount', async () => {
+  serve(profileFixture, 0, 3);
+  renderApp('/');
+
+  const bell = await within(screen.getByRole('banner')).findByRole('link', { name: 'Notifications, 3 unread' });
+  expect(bell).toHaveAttribute('href', '/notifications');
+  expect(bell).toHaveTextContent('3');
+  expectNoEmoji();
+});
+
+test('bellNoBadgeAtZero', async () => {
+  serve(profileFixture, 0, 0);
+  renderApp('/');
+
+  const bell = await within(screen.getByRole('banner')).findByRole('link', { name: 'Notifications' });
+  expect(within(bell).queryByText(/\d/)).toBeNull();
+  expect(within(bell).queryByText('9+')).toBeNull();
+});
+
+test('badgeCapsAtNinePlus', async () => {
+  serve(profileFixture, 0, 12);
+  renderApp('/');
+
+  const bell = await within(screen.getByRole('banner')).findByRole('link', { name: 'Notifications, 12 unread' });
+  expect(bell).toHaveTextContent('9+');
+  expect(bell).not.toHaveTextContent('12');
+});
+
+test('phoneMenuHasNotifications', async () => {
+  serve(profileFixture, 0, 3);
+  renderApp('/');
+
+  await userEvent.click(await screen.findByRole('button', { name: /jane/i }));
+  const item = await within(screen.getByTestId('user-menu')).findByRole('link', { name: 'Notifications, 3 unread' });
+  expect(item).toHaveAttribute('href', '/notifications');
+  expect(item.className.split(/\s+/)).toContain('md:hidden');
+  expectNoEmoji();
+});
 
 describe('while two-factor verification is pending', () => {
   beforeEach(() => {

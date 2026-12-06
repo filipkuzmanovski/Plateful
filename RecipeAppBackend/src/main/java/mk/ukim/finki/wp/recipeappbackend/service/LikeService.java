@@ -3,8 +3,11 @@ package mk.ukim.finki.wp.recipeappbackend.service;
 import mk.ukim.finki.wp.recipeappbackend.exception.ResourceNotFoundException;
 import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.SavedItemDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Recipe;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.RecipeRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -26,19 +29,23 @@ public class LikeService {
     private final RecipeRepository recipeRepository;
     private final RecipeVisibility visibility;
     private final SavedRecipeService savedRecipeService;
+    private final ApplicationEventPublisher events;
 
     public LikeService(RecipeLikeRepository likeRepository, RecipeRepository recipeRepository,
-                       RecipeVisibility visibility, SavedRecipeService savedRecipeService) {
+                       RecipeVisibility visibility, SavedRecipeService savedRecipeService,
+                       ApplicationEventPublisher events) {
         this.likeRepository = likeRepository;
         this.recipeRepository = recipeRepository;
         this.visibility = visibility;
         this.savedRecipeService = savedRecipeService;
+        this.events = events;
     }
 
     /**
      * Idempotent. Only an approved recipe can be liked; the visibility rule picks the error otherwise. A recipe
      * deleted between the check and the insert inserts nothing, which is told apart from "already liked" here.
      */
+    @Transactional
     public void like(UUID userId, UUID recipeId) {
         Recipe recipe = recipeRepository.findById(recipeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Recipe", recipeId));
@@ -46,6 +53,11 @@ public class LikeService {
         int inserted = likeRepository.insertIgnore(userId, recipeId);
         if (inserted == 0 && !recipeRepository.existsById(recipeId)) {
             throw new ResourceNotFoundException("Recipe", recipeId);
+        }
+        // only a like that was really added tells the owner; an imported recipe has no owner
+        if (inserted > 0 && recipe.getUser() != null && !recipe.getUser().getId().equals(userId)) {
+            events.publishEvent(new NotificationEvent(recipe.getUser().getId(), NotificationType.RECIPE_LIKE,
+                    userId, null, recipeId, null));
         }
     }
 

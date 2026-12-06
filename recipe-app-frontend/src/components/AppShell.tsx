@@ -4,9 +4,10 @@ import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from 'react
 import { useEffect, useRef, useState } from 'react';
 import { Toaster } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown, Clapperboard, ClipboardCheck, LogOut, Plus, UserRound, Video } from 'lucide-react';
+import { Bell, ChevronDown, Clapperboard, ClipboardCheck, LogOut, Plus, UserRound, Video } from 'lucide-react';
 import { getReportCount } from '@/api/admin';
 import { useAuth } from '@/auth/AuthProvider';
+import { useUnreadCount } from '@/features/notifications/useUnreadCount';
 import { IdleSessionGuard } from '@/auth/IdleSessionGuard';
 import { OnboardingRedirect } from '@/auth/OnboardingRedirect';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -44,7 +45,7 @@ function CountBadge({ count }: { count: number }) {
       aria-hidden="true"
       className="rounded-full bg-accent px-1.5 text-[12px] leading-[1.125rem] font-bold text-on-accent tabular-nums"
     >
-      {count}
+      {count > 9 ? '9+' : count}
     </span>
   );
 }
@@ -76,6 +77,35 @@ function ReportsMenuItem({ onNavigate }: { onNavigate: () => void }) {
     >
       <ClipboardCheck aria-hidden="true" className="size-4 text-ink-soft" />
       <span className="flex-1">Reports</span>
+      {count > 0 && <CountBadge count={count} />}
+    </Link>
+  );
+}
+
+const bellLabel = (count: number) => (count > 0 ? `Notifications, ${count} unread` : 'Notifications');
+
+/** The bell in the header, with the number of unread notifications once there are any. */
+function NotificationsLink() {
+  const count = useUnreadCount();
+  return (
+    <NavLink
+      to="/notifications"
+      aria-label={bellLabel(count)}
+      className={(s) => `${wideOnly(s)} gap-1.5`}
+    >
+      <Bell aria-hidden="true" className="size-4" />
+      {count > 0 && <CountBadge count={count} />}
+    </NavLink>
+  );
+}
+
+/** The same link inside the user menu, for phones. */
+function NotificationsMenuItem({ onNavigate }: { onNavigate: () => void }) {
+  const count = useUnreadCount();
+  return (
+    <Link to="/notifications" onClick={onNavigate} aria-label={bellLabel(count)} className={`${menuItem} md:hidden`}>
+      <Bell aria-hidden="true" className="size-4 text-ink-soft" />
+      <span className="flex-1">Notifications</span>
       {count > 0 && <CountBadge count={count} />}
     </Link>
   );
@@ -134,6 +164,7 @@ export default function AppShell() {
               )}
               {status === 'ready' && profile?.isAdmin && <ReportsLink />}
               <ThemeMenu />
+              {status === 'ready' && profile && <NotificationsLink />}
               {status === 'ready' && profile ? (
                 <div ref={menuRef} className="relative ml-1">
                   <button
@@ -173,6 +204,7 @@ export default function AppShell() {
                         <Video aria-hidden="true" className="size-4 text-ink-soft" />
                         Post
                       </Link>
+                      <NotificationsMenuItem onNavigate={() => setMenuOpen(false)} />
                       {profile.isAdmin && <ReportsMenuItem onNavigate={() => setMenuOpen(false)} />}
                       <Link to="/me" onClick={() => setMenuOpen(false)} className={menuItem}>
                         <UserRound aria-hidden="true" className="size-4 text-ink-soft" />

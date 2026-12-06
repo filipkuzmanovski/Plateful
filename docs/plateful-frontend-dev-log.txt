@@ -6241,3 +6241,163 @@ Your manual steps
      SUPABASE_SERVICE_ROLE_KEY must be set, as for post deletes.
   6. Type a capitalised username (for example Filip) in Edit profile and
      check it stays capitalised after saving.
+
+
+
+################################################################################
+################################################################################
+ PART 29 — NOTIFICATIONS
+ Branch: feature/notifications
+################################################################################
+################################################################################
+
+Task 1 - the notifications table and the writer
+-----------------------------------------------
+  - What changed: a new table, notifications (V22), and the code that writes
+    to it. Nothing calls it yet (Task 2 does), so there is nothing to see in
+    the app.
+  - One row per follow or comment. Likes and ratings are grouped: one row per
+    person told, kind and post/recipe/comment. A new person liking bumps that
+    row (latest person, time now, unread again). The count of people is
+    worked out again from the likes, ratings or comment likes each time, so
+    someone who unlikes and likes again is counted once. The same person
+    again changes nothing, and a row already read stays read.
+  - Nothing is written for your own action on your own thing, or when there
+    is nobody to tell (a dataset recipe has no owner).
+  - Deleting the post, recipe, comment or either account deletes the rows
+    about it. Row level security is on with no policies, like every table.
+  - Files: V22__notifications.sql, model/entities/Notification.java and
+    NotificationType.java, repository/NotificationRepository.java,
+    notification/NotificationWriter.java.
+  - Tests: NotificationWriterDbTest, 8 tests. They passed against a
+    throwaway local Postgres 18 with all 22 migrations applied. Against the
+    real database every database test (this one and the older ones) fails
+    to start until V22 is live, with "missing table [notifications]": the
+    schema check runs before any test can skip. Restarting the backend
+    applies V22 and fixes that.
+
+Task 2 - the actions tell the notification writer
+-------------------------------------------------
+  - What changed: following someone, commenting on a post or recipe, liking a
+    post or recipe, rating a recipe for the first time and liking a comment
+    now write a notification for the person it concerns, once the action has
+    been saved. Nothing reads them yet (Task 3), so nothing shows in the app.
+  - Only something really new tells anyone: liking again, following again,
+    changing a rating, switching a comment from like to dislike, or a dislike
+    do not. Switching a dislike over to a like does.
+  - Nobody is told about their own action, or about a dataset recipe (no
+    owner). A block between the two people, either way, drops the
+    notification. Admins get no exemption here.
+  - A failed write never fails the like, comment or follow: it is logged as a
+    warning with the kind and ids only.
+  - A comment like carries only the comment id, so likes on different
+    comments of one post stay separate rows.
+  - Files: notification/NotificationEvent.java, NotificationListener.java;
+    FollowService, CommentService, PostEngagementService, LikeService,
+    RatingService, ReactionService (each takes an event publisher).
+  - Tests: NotificationListenerTest (6) and new cases in the follow, comment,
+    comment-reaction, post-like, recipe-like and rating service tests. All
+    Mockito, no database.
+
+Task 3 - reading notifications, and deleting old ones
+-----------------------------------------------------
+  - What changed: three signed-in endpoints. GET /api/notifications?page=
+    gives 20 a page, newest first, with hasMore. GET
+    /api/notifications/unread-count gives the bell's number. POST
+    /api/notifications/read with { upTo } marks everything up to that time
+    read (204; 400 without upTo). None of them needs a username, so the bell
+    keeps working while someone picks one.
+  - Each item: id, type, createdAt, read, actor (id, username, avatarUrl, no
+    real names), othersCount, and target (kind USER, POST or RECIPE, id, and
+    where it applies the recipe title, the comment id and the first 80
+    characters of the comment). A comment like finds its post or recipe
+    through the comment.
+  - The list and the count leave out notifications whose (latest) person is
+    in a block with you either way, admins included, and notifications about
+    a comment hidden by reports. Only your own rows, ever.
+  - A daily job deletes notifications older than 90 days.
+  - Files: controller/NotificationController.java,
+    notification/NotificationService.java, NotificationRetentionJob.java,
+    repository/NotificationRepository.java, model/displayDTO/Notification*Dto,
+    UnreadCountDto, model/createDTO/MarkReadRequest.
+  - Tests: NotificationControllerTest (6), NotificationServiceTest (4),
+    NotificationRetentionJobTest (4), NotificationQueryDbTest (9, against the
+    real database, everything rolled back). All pass.
+
+- Task 4: the notification bell in the header
+  - New api/notifications.ts (getNotifications, getUnreadCount,
+    markNotificationsRead, the Notification types and the query keys
+    ['notifications','unread'] and ['notifications','list']) and
+    features/notifications/useUnreadCount.ts (polls every 60 s, only while the
+    tab is visible, only for a signed-in user with a profile).
+  - AppShell: a bell link to /notifications left of the profile menu and a
+    "Notifications" item in the user menu on phones. Accessible name is
+    "Notifications" or "Notifications, N unread" (real N). CountBadge now
+    shows "9+" above 9, which the Reports badge gets too.
+  - Files: src/api/notifications.ts, src/features/notifications/useUnreadCount.ts,
+    src/components/AppShell.tsx, src/test/server.ts (default unread-count
+    handler), src/components/appShell.test.tsx.
+  - Tests: 5 new in appShell.test.tsx (bell hidden signed out, shows count,
+    no badge at zero, 9+ cap, phone menu item). appShell and admin tests pass,
+    tsc -b clean.
+
+Task 5 - the notifications page
+-------------------------------
+  - What changed: a new page at /notifications (signed in only). Newest
+    first, each row shows the avatar, the sentence, how long ago, and a dot
+    plus a tinted background when unread. The whole row links to its target
+    (profile or /me, post, recipe, with ?comment= when it is about a comment).
+    Load more fetches the next page; rows repeated across pages by the
+    offset paging show once. Opening the page marks everything read once
+    (using the first row's createdAt exactly as the server sent it) and sets
+    the bell count to 0; rows keep their unread look until you leave.
+    Empty state and an error state with Retry.
+  - Files: src/features/notifications/NotificationsPage.tsx,
+    NotificationItem.tsx, notificationText.ts (text, links, relativeTime),
+    src/AppRoutes.tsx.
+  - Tests: notificationText.test.ts and notifications.test.tsx (29 with
+    appShell tests, all pass), tsc -b clean.
+
+Task 6 - Privacy paragraph and manual steps
+-------------------------------------------
+  - What changed: the Privacy Policy gets a "Notifications" paragraph in the
+    "Profiles, follows and blocking" part. It says who gets a notification
+    (followers, and people who like, rate or comment on posts, recipes or
+    comments), that it shows your username and photo, that saves are never
+    notified, and that notifications are deleted after 90 days.
+  - legalLastUpdated was not bumped: site.ts holds the user's own uncommitted
+    edits, so it was left alone. Bump it when those edits are committed.
+  - Files: src/features/content/PrivacyPage.tsx, src/features/content/content.test.tsx.
+  - Tests: one new test in content.test.tsx asserts the paragraph text and
+    that it has no emoji. content.test.tsx passes (44 tests), tsc -b clean.
+
+Manual test steps (PART 29)
+---------------------------
+  1. Restart the dev backend so V22 (notifications) applies, if it has not
+     already.
+  2. With two accounts (A and B), have B follow A, comment on one of A's posts
+     and one of A's recipes, and like A's post, A's recipe and A's comment.
+     Have B rate A's recipe. Check that each one appears in A's notifications
+     with the right link (the profile, the post, the recipe, and the recipe
+     with ?comment= for the comment).
+  3. Like the post, the recipe and the comment with a third account C. Check
+     that A's row reads "and 1 other".
+  4. Have A block B. After step 3, C is the latest actor on the like rows, so
+     the "@C and 1 other" like rows stay. Check that only B's follow, comment
+     rows and rating row disappear from A's notifications.
+  5. Check that the bell badge clears after A opens the notifications page.
+
+Final fixes (PART 29)
+---------------------
+  - Following again after an unfollow no longer writes a second FOLLOW
+    notification (NotificationWriter.single skips it when one from that actor
+    already exists). The notification DB tests no longer skip on blocks or a
+    missing admin: they clear blocks among the first 3 users and make one an
+    admin inside the rolled-back transaction.
+  - The header bell is wide-only (phones use the menu item). The unread dot is
+    hidden from screen readers and the row text starts with a hidden "Unread: ".
+    The unread count is always stale on focus. Blocking someone refreshes the
+    notifications queries. The privacy paragraph no longer over-claims.
+  - Files: NotificationWriter.java, NotificationQueryDbTest.java,
+    NotificationWriterDbTest.java, AppShell.tsx, NotificationItem.tsx,
+    useUnreadCount.ts, BlockDialog.tsx, PrivacyPage.tsx and their tests.

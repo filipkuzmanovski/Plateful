@@ -8,6 +8,8 @@ import mk.ukim.finki.wp.recipeappbackend.model.entities.PostLikeId;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.PostSave;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.PostSaveId;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
 import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostLikeRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostRepository;
@@ -15,6 +17,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.PostSaveRepository;
 import mk.ukim.finki.wp.recipeappbackend.repository.PostViewRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -52,6 +55,7 @@ class PostEngagementServiceTest {
     private PostService postService;
     private BlockRepository blockRepository;
     private PostEngagementService service;
+    private ApplicationEventPublisher events;
     private User author;
 
     @BeforeEach
@@ -66,8 +70,9 @@ class PostEngagementServiceTest {
         RecipeVisibility recipeVisibility = mock(RecipeVisibility.class);
         when(recipeVisibility.isAdmin(ADMIN_ID)).thenReturn(true);
         Blocks blocks = new Blocks(blockRepository, recipeVisibility);
+        events = mock(ApplicationEventPublisher.class);
         service = new PostEngagementService(posts, likes, saves, views,
-                new PostVisibility(recipeVisibility, blocks), postService, blocks);
+                new PostVisibility(recipeVisibility, blocks), postService, blocks, events);
         when(postService.toDtos(any(), any())).thenAnswer(inv -> ((List<Post>) inv.getArgument(0)).stream()
                 .map(p -> dto(p.getId())).toList());
     }
@@ -222,5 +227,36 @@ class PostEngagementServiceTest {
         service.profilePosts(ADMIN_ID, USER_ID, pageable);
 
         verify(posts).findLiveByUserId(USER_ID, null, pageable);
+    }
+
+    @Test
+    void like_newLike_publishesAPostLikeEventForTheAuthor() {
+        postExists(false);
+        when(likes.insertIfAbsent(OTHER_ID, POST_ID)).thenReturn(1);
+
+        service.like(OTHER_ID, POST_ID);
+
+        verify(events).publishEvent(new NotificationEvent(USER_ID, NotificationType.POST_LIKE, OTHER_ID,
+                POST_ID, null, null));
+    }
+
+    @Test
+    void like_alreadyLiked_publishesNothing() {
+        postExists(false);
+        when(likes.insertIfAbsent(OTHER_ID, POST_ID)).thenReturn(0);
+
+        service.like(OTHER_ID, POST_ID);
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void like_ownPost_publishesNothing() {
+        postExists(false);
+        when(likes.insertIfAbsent(USER_ID, POST_ID)).thenReturn(1);
+
+        service.like(USER_ID, POST_ID);
+
+        verifyNoInteractions(events);
     }
 }

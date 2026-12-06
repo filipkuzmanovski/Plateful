@@ -7,6 +7,8 @@ import mk.ukim.finki.wp.recipeappbackend.model.displayDTO.UserDisplayDto;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.Follow;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.FollowId;
 import mk.ukim.finki.wp.recipeappbackend.model.entities.User;
+import mk.ukim.finki.wp.recipeappbackend.model.entities.NotificationType;
+import mk.ukim.finki.wp.recipeappbackend.notification.NotificationEvent;
 import mk.ukim.finki.wp.recipeappbackend.profile.AvatarPaths;
 import mk.ukim.finki.wp.recipeappbackend.profile.UsernameGuard;
 import mk.ukim.finki.wp.recipeappbackend.repository.BlockRepository;
@@ -15,6 +17,7 @@ import mk.ukim.finki.wp.recipeappbackend.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -48,6 +51,7 @@ class FollowServiceTest {
     private BlockRepository blockRepository;
     private UserRepository userRepository;
     private UsernameGuard usernameGuard;
+    private ApplicationEventPublisher events;
     private FollowService service;
 
     @BeforeEach
@@ -56,8 +60,9 @@ class FollowServiceTest {
         blockRepository = mock(BlockRepository.class);
         userRepository = mock(UserRepository.class);
         usernameGuard = mock(UsernameGuard.class);
+        events = mock(ApplicationEventPublisher.class);
         service = new FollowService(followRepository, blockRepository, userRepository, usernameGuard,
-                new AvatarPaths("https://x/avatars"));
+                new AvatarPaths("https://x/avatars"), events);
         when(userRepository.findForUpdateById(any())).thenAnswer(i -> Optional.of(user(i.getArgument(0), "u")));
     }
 
@@ -211,5 +216,31 @@ class FollowServiceTest {
 
         assertThat(result.getContent()).containsExactly(new UserDisplayDto(HIGH, "bob", null));
         assertThat(result.getTotalElements()).isEqualTo(21);
+    }
+
+    @Test
+    void aNewFollowPublishesAFollowEventForTheFollowedPerson() {
+        service.follow(LOW, HIGH);
+
+        verify(events).publishEvent(new NotificationEvent(HIGH, NotificationType.FOLLOW, LOW, null, null, null));
+    }
+
+    @Test
+    void followingAgainPublishesNothing() {
+        when(followRepository.existsById(new FollowId(LOW, HIGH))).thenReturn(true);
+
+        service.follow(LOW, HIGH);
+
+        verifyNoInteractions(events);
+    }
+
+    @Test
+    void aRefusedFollowPublishesNothing() {
+        when(blockRepository.existsBetween(LOW, HIGH)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.follow(LOW, HIGH)).isInstanceOf(ResourceNotFoundException.class);
+        assertThatThrownBy(() -> service.follow(LOW, LOW)).isInstanceOf(FollowException.class);
+
+        verifyNoInteractions(events);
     }
 }
