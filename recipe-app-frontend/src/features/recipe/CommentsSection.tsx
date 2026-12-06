@@ -167,10 +167,12 @@ export function CommentsSection({
   });
   const remove = useMutation({
     mutationFn: (id: string) => deleteComment(id),
-    onSuccess: () => {
+    onSuccess: (_, id) => {
       setDeletingId(null);
+      // A hidden comment was never in the count, so deleting it leaves the count as it is.
+      const wasHidden = query.data?.content.find((c) => c.id === id)?.hidden ?? false;
       if (query.data?.content.length === 1 && page > 0) setPage(page - 1);
-      invalidate(-1);
+      invalidate(wasHidden ? 0 : -1);
     },
     onError: showError,
   });

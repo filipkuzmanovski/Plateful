@@ -101,7 +101,7 @@ public interface RecipeCommentRepository extends JpaRepository<RecipeComment, UU
 
     // BUGFIX (review issue #6, N+1 aggregates): batched variant for recipe
     // LIST pages — comment counts for all visible recipes in one GROUP BY
-    // query instead of one countByRecipeId() per recipe. Recipes with zero
+    // query instead of one count query per recipe. Recipes with zero
     // comments won't appear — treat missing as 0 in the service layer.
     @Query("""
             SELECT new mk.ukim.finki.wp.recipeappbackend.model.projection.RecipeCommentCount(
