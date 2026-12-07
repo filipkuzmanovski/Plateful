@@ -16,9 +16,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Deletes files from a storage bucket (recipe-videos, avatars) through the Supabase Storage API, using the service-role key
- * (environment only). It never throws: with no key, or when the call fails, it logs a warning that names
- * the paths and nothing else (never the key, never the response) and returns false. Storage answers a
+ * Deletes files from a storage bucket (recipe-videos, recipe-photos, avatars) through the Supabase Storage API, using
+ * the service-role key (environment only). It never throws: with no key, or when the call fails, it logs a warning
+ * that names the paths and nothing else (never the key, never the response) and returns false. Storage answers a
  * delete of a file that is already gone as a success, so a retry is safe.
  */
 @Component

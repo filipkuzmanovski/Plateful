@@ -13,14 +13,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Deletes the files of deleted accounts from Supabase Storage. Accounts are deleted in Supabase, and the database
- * queues the profile photo and the posts' clips and posters in storage_cleanup (V21) as it removes the rows; this
- * job, every five minutes, deletes up to {@value #BATCH} queued files bucket by bucket and then their queue rows.
+ * Deletes the files of deleted accounts and deleted recipes from Supabase Storage. Accounts are deleted in Supabase,
+ * and the database queues the profile photo and the posts' clips and posters (V21), and the clip, poster and photos
+ * of every deleted recipe (V23), in storage_cleanup as it removes the rows; this job, every five minutes, deletes up
+ * to {@value #BATCH} queued files bucket by bucket and then their queue rows.
  * <p>
- * A file that a recipe, post or profile still uses is kept and its row dropped. A bucket whose delete fails (no
- * service-role key, storage down) keeps its rows for the next run; the deleter has already logged the paths. Any
- * other failure is logged and swallowed so it can never stop the scheduler thread. Nothing here can affect the
- * account deletion, which committed long before.
+ * A file that a recipe, recipe photo, post or profile still uses is kept and its row dropped. A bucket whose delete
+ * fails (no service-role key, storage down) keeps its rows for the next run; the deleter has already logged the
+ * paths. Any other failure is logged and swallowed so it can never stop the scheduler thread. Nothing here can affect
+ * the account deletion, which committed long before.
  */
 @Component
 public class StorageCleanupJob {
