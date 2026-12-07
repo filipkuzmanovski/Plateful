@@ -24,9 +24,10 @@ import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTest
 /**
  * Checks V21 against the real Postgres: deleting an account queues its profile photo and its posts' clips and
  * posters in storage_cleanup, a post deleted while its author stays queues nothing (the backend deletes those
- * files itself), the recipes that stay keep their files, and the deletion works for a role with no rights on
- * posts or the queue (Supabase Auth deletes as supabase_auth_admin; a throwaway role stands in for it, created
- * inside the rolled-back test transaction). Also checks the repository's queue read and remove.
+ * files itself), and the deletion works for a role with no rights on posts or the queue (Supabase Auth deletes as
+ * supabase_auth_admin; a throwaway role stands in for it, created inside the rolled-back test transaction). Also
+ * checks the repository's queue read and remove. What V23 added (recipes deleted with the account, their files
+ * queued) is checked in RecipeAccountDeletionDbTest.
  * <p>
  * Skips until the backend has applied V21 (Flyway is disabled here on purpose); once a history row exists it must
  * say success. Every write stays in the rolled-back test transaction, and no test assumes the queue is empty:
@@ -111,7 +112,7 @@ class StorageCleanupQueueDbTest {
     }
 
     @Test
-    void deletingAnAccount_queuesItsProfilePhotoAndItsPostsClipsAndPosters_butNotItsRecipesFiles() {
+    void deletingAnAccount_queuesItsProfilePhotoAndItsPostsClipsAndPosters() {
         String avatar = path(UUID.randomUUID(), "webp");
         UUID user = newUser(avatar);
         String clip1 = path(user, "mp4");
@@ -120,9 +121,6 @@ class StorageCleanupQueueDbTest {
         String poster2 = path(user, "jpg");
         newPost(user, clip1, poster1);
         newPost(user, clip2, poster2);
-        String recipeClip = path(user, "mp4");
-        String recipePoster = path(user, "jpg");
-        UUID recipe = newRecipeWithVideo(user, recipeClip, recipePoster);
 
         deleteAccount(user);
 
@@ -131,11 +129,6 @@ class StorageCleanupQueueDbTest {
         for (String file : List.of(clip1, poster1, clip2, poster2)) {
             assertThat(queued(file)).as(file).containsExactly("recipe-videos");
         }
-        // the recipe stays, without an author, and keeps its video
-        assertThat(jdbc.queryForObject("SELECT user_id IS NULL FROM recipes WHERE id = ?", Boolean.class, recipe))
-                .isTrue();
-        assertThat(queued(recipeClip)).isEmpty();
-        assertThat(queued(recipePoster)).isEmpty();
     }
 
     @Test
@@ -224,11 +217,13 @@ class StorageCleanupQueueDbTest {
     }
 
     @Test
-    void oldest_marksTheFilesThatARecipePostOrProfileStillUses() {
+    void oldest_marksTheFilesThatARecipePostRecipePhotoOrProfileStillUses() {
         UUID owner = newUser(null);
         String recipeClip = path(owner, "mp4");
         String recipePoster = path(owner, "jpg");
-        newRecipeWithVideo(owner, recipeClip, recipePoster);
+        UUID recipe = newRecipeWithVideo(owner, recipeClip, recipePoster);
+        String recipePhoto = path(owner, "jpg");
+        jdbc.update("INSERT INTO recipe_photos (recipe_id, path, position) VALUES (?, ?, 0)", recipe, recipePhoto);
         String postClip = path(owner, "mp4");
         String postPoster = path(owner, "jpg");
         newPost(owner, postClip, postPoster);
@@ -236,18 +231,22 @@ class StorageCleanupQueueDbTest {
         jdbc.update("UPDATE users SET avatar_path = ? WHERE id = ?", avatar, owner);
         String freeClip = path(owner, "mp4");
         String freeAvatar = path(owner, "webp");
+        String freePhoto = path(owner, "jpg");
 
-        Map<Long, String> fixtures = Map.of(
-                enqueue("recipe-videos", recipeClip), "recipe clip",
-                enqueue("recipe-videos", recipePoster), "recipe poster",
-                enqueue("recipe-videos", postClip), "post clip",
-                enqueue("recipe-videos", postPoster), "post poster",
-                enqueue("avatars", avatar), "avatar",
-                enqueue("recipe-videos", freeClip), "free clip",
-                enqueue("avatars", freeAvatar), "free avatar",
+        Map<Long, String> fixtures = Map.ofEntries(
+                Map.entry(enqueue("recipe-videos", recipeClip), "recipe clip"),
+                Map.entry(enqueue("recipe-videos", recipePoster), "recipe poster"),
+                Map.entry(enqueue("recipe-videos", postClip), "post clip"),
+                Map.entry(enqueue("recipe-videos", postPoster), "post poster"),
+                Map.entry(enqueue("recipe-photos", recipePhoto), "recipe photo"),
+                Map.entry(enqueue("avatars", avatar), "avatar"),
+                Map.entry(enqueue("recipe-videos", freeClip), "free clip"),
+                Map.entry(enqueue("avatars", freeAvatar), "free avatar"),
+                Map.entry(enqueue("recipe-photos", freePhoto), "free photo"),
                 // a path used in another bucket does not count, and an unknown bucket is never deleted from
-                enqueue("avatars", recipeClip), "recipe clip under avatars",
-                enqueue("recipe-photos", path(owner, "jpg")), "unknown bucket");
+                Map.entry(enqueue("avatars", recipeClip), "recipe clip under avatars"),
+                Map.entry(enqueue("recipe-photos", recipeClip), "recipe clip under recipe-photos"),
+                Map.entry(enqueue("elsewhere", path(owner, "jpg")), "unknown bucket"));
 
         // a large limit, so the fixture rows are read whatever else is queued
         Map<String, Boolean> inUse = repository.oldest(100_000).stream()
@@ -259,10 +258,13 @@ class StorageCleanupQueueDbTest {
                 Map.entry("recipe poster", true),
                 Map.entry("post clip", true),
                 Map.entry("post poster", true),
+                Map.entry("recipe photo", true),
                 Map.entry("avatar", true),
                 Map.entry("free clip", false),
                 Map.entry("free avatar", false),
+                Map.entry("free photo", false),
                 Map.entry("recipe clip under avatars", false),
+                Map.entry("recipe clip under recipe-photos", false),
                 Map.entry("unknown bucket", true));
     }
 

@@ -7,16 +7,18 @@ import java.util.Collection;
 import java.util.List;
 
 /**
- * The storage_cleanup queue (V21): files whose rows the database deleted on its own when an account was deleted.
- * Plain SQL, as the queue has no entity. SQL text is fixed; values are bound as parameters.
+ * The storage_cleanup queue (V21, V23): files whose rows the database deleted, queued by triggers when an account,
+ * a recipe or a recipe photo row is deleted. Plain SQL, as the queue has no entity. SQL text is fixed; values are
+ * bound as parameters.
  */
 @Repository
 public class StorageCleanupRepository {
 
     /**
      * A queued file. {@code inUse} is true when something that stays still points at it (a recipe's or post's
-     * clip or poster, someone's profile photo), or when the bucket is one the queue does not know: such a file
-     * must be kept.
+     * clip or poster, a recipe photo row, someone's profile photo), or when the bucket is one the queue does not
+     * know: such a file must be kept. A recipe edit deletes and re-inserts its photo rows, so the kept photos are
+     * queued too and are only ever kept here.
      */
     public record QueuedFile(long id, String bucket, String path, boolean inUse) {
     }
@@ -31,6 +33,8 @@ public class StorageCleanupRepository {
                                            WHERE r.video_poster_path IS NOT NULL)
                             OR q.path IN (SELECT p.video_path FROM public.posts p)
                             OR q.path IN (SELECT p.video_poster_path FROM public.posts p)
+                       WHEN 'recipe-photos' THEN
+                               q.path IN (SELECT ph.path FROM public.recipe_photos ph)
                        WHEN 'avatars' THEN
                                q.path IN (SELECT u.avatar_path FROM public.users u WHERE u.avatar_path IS NOT NULL)
                        ELSE true

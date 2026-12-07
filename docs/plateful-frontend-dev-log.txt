@@ -6401,3 +6401,53 @@ Final fixes (PART 29)
   - Files: NotificationWriter.java, NotificationQueryDbTest.java,
     NotificationWriterDbTest.java, AppShell.tsx, NotificationItem.tsx,
     useUnreadCount.ts, BlockDialog.tsx, PrivacyPage.tsx and their tests.
+
+
+
+
+################################################################################
+################################################################################
+ PART 30 — RECIPES GO WITH THE ACCOUNT
+ Branch: fix/recipes-go-with-account
+################################################################################
+################################################################################
+
+Task 1 - V23: recipes are deleted with the account, and their files queued
+--------------------------------------------------------------------------
+  - What changed: deleting an account now deletes that person's own recipes.
+    Until now they stayed with no author. Everything on those recipes goes
+    with them: ingredients, photos, ratings, comments, likes, saves, cookbook
+    entries, calorie estimates, reports and notifications. A post that linked
+    one of the recipes stays, without the link. Dataset recipes (no owner)
+    are not touched, and recipes already left without an author stay as they
+    are.
+  - Files are cleaned up on every recipe delete: the author's own delete, an
+    admin's Remove, or the account going. The recipe's video and poster, and
+    each photo, are queued in storage_cleanup. The cleanup job deletes them
+    within about 5 minutes. A photo the author removed while editing a recipe
+    is now deleted too. The photos the author kept are queued as well (an
+    edit replaces all photo rows), but the job sees they are still used and
+    keeps them.
+  - Like V21, the two new trigger functions run as their owner, and any
+    failure to queue is only a warning. A queue problem can never stop an
+    account deletion or a recipe delete; the files just stay in storage.
+  - Not covered: replacing a recipe's video while editing does not queue the
+    old video, and files of recipes deleted before V23 are not cleaned up.
+  - Files: V23__recipes_go_with_account.sql, StorageCleanupRepository.java
+    (recipe-photos files count as in use while a recipe photo row has them),
+    doc comments in StorageCleanupJob.java and PostFileDeleter.java.
+  - Tests: new RecipeAccountDeletionDbTest (7 tests); StorageCleanupQueueDbTest
+    updated (the old "recipes keep their files" check is gone, and recipe
+    photos are added to the in-use test). All pass against a throwaway local
+    Postgres 18 with V1..V23 applied. The V23 tests skip on the real database
+    until V23 is live. Account deletion as supabase_auth_admin was also
+    simulated locally, including runs where queueing was forced to fail: the
+    deletion always went through, with only a warning.
+
+Manual test steps (PART 30)
+---------------------------
+  1. Restart the dev backend so V23 applies.
+  2. Create a throwaway account with a recipe that has a photo.
+  3. Delete the account in Supabase.
+  4. After about 5 minutes, check that the recipe is gone from the site and its
+     files are gone from recipe-photos and recipe-videos.
