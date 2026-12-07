@@ -22,16 +22,25 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase.Replace.NONE;
 
 /**
- * Checks V23 against the real Postgres: deleting an account deletes the person's recipes and everything hanging
- * off them, a post that linked one keeps existing without it, dataset recipes stay, and every deleted recipe
- * (and every deleted recipe photo row) queues its files in storage_cleanup, also when the deleting role has no
- * rights on recipes or the queue (Supabase Auth deletes as supabase_auth_admin; a throwaway role stands in for
- * it, created inside the rolled-back test transaction). Also checks the queue's in-use check for recipe photos.
+ * Checks V23: deleting an account deletes the person's recipes and everything hanging off them, a post that
+ * linked one keeps existing without it, dataset recipes stay, and every deleted recipe (and every deleted recipe
+ * photo row) queues its files in storage_cleanup, also when the deleting role has no rights on recipes or the
+ * queue (Supabase Auth deletes as supabase_auth_admin; a throwaway role stands in for it). Also checks the queue's
+ * in-use check for recipe photos.
  * <p>
+ * Two kinds of test:
+ * <ul>
+ *   <li>LOCAL ONLY (they skip unless the database is localhost or 127.0.0.1, see {@link LocalDatabase}): every
+ *       test that deletes an account. Those create users (auth.users and users), create and grant a role and
+ *       SET ROLE, which must never happen on the shared Supabase database, even in a rolled-back transaction.
+ *       Run them against a throwaway local Postgres with V1..V23 applied.</li>
+ *   <li>Live-safe: they use an existing person from public.users as the owner of fixture recipes (skipping when
+ *       there is none), never create users or auth rows, and write only public rows inside the rolled-back test
+ *       transaction.</li>
+ * </ul>
  * The V23 tests skip until the backend has applied V23 (Flyway is disabled here on purpose); once a history row
- * exists it must say success. The in-use check needs only V21. Fixture users are created in the test transaction
- * (auth.users and users), every write stays in the rolled-back test transaction, and no test assumes the queue
- * is empty: each looks only at its own fixture paths and rows.
+ * exists it must say success. The in-use check needs only V21. No test assumes the queue is empty: each looks only
+ * at its own fixture paths and rows.
  */
 @Tag("db")
 @EnabledIfEnvironmentVariable(named = "SUPABASE_DB_PASSWORD", matches = ".+")
@@ -63,8 +72,16 @@ class RecipeAccountDeletionDbTest {
         assertThat(v23).as("V23 is in flyway_schema_history but did not succeed").containsOnly(true);
     }
 
-    // users.id references auth.users(id), so a throwaway user needs a row in both.
+    /** An existing person, read from public.users; skips the test when there is none. Never written to. */
+    private UUID existingUser() {
+        List<UUID> ids = jdbc.queryForList("SELECT id FROM users ORDER BY created_at, id LIMIT 1", UUID.class);
+        assumeTrue(!ids.isEmpty(), "needs at least one existing user in public.users");
+        return ids.get(0);
+    }
+
+    // LOCAL ONLY. users.id references auth.users(id), so a throwaway user needs a row in both.
     private UUID newUser() {
+        LocalDatabase.assumeLocal(jdbc);
         UUID id = UUID.randomUUID();
         jdbc.update("INSERT INTO auth.users (id) VALUES (?)", id);
         jdbc.update("INSERT INTO users (id, first_name, last_name, email) VALUES (?, 'Recipes', 'Fixture', ?)",
@@ -115,8 +132,9 @@ class RecipeAccountDeletionDbTest {
         return count("SELECT count(*) FROM recipes WHERE id = ?", id);
     }
 
-    /** Deletes the account from auth.users with Supabase Auth's search_path, as this connection's role. */
+    /** LOCAL ONLY. Deletes the account from auth.users with Supabase Auth's search_path, as this connection's role. */
     private void deleteAccount(UUID id) {
+        LocalDatabase.assumeLocal(jdbc);
         String searchPath = jdbc.queryForObject("SELECT current_setting('search_path')", String.class);
         jdbc.execute("SET LOCAL search_path = auth");
         try {
@@ -135,6 +153,7 @@ class RecipeAccountDeletionDbTest {
 
     @Test
     void deletingUserDeletesTheirRecipes() {
+        LocalDatabase.assumeLocal(jdbc);
         requireV23();
         UUID author = newUser();
         UUID other = newUser();
@@ -185,7 +204,8 @@ class RecipeAccountDeletionDbTest {
     }
 
     @Test
-    void deletedRecipeQueuesItsFiles() {
+    void deletingAnAccountQueuesItsRecipesFiles() {
+        LocalDatabase.assumeLocal(jdbc);
         requireV23();
         UUID author = newUser();
         String clip = path(author, "mp4");
@@ -207,8 +227,19 @@ class RecipeAccountDeletionDbTest {
         assertThat(queued(photo1)).containsExactly("recipe-photos");
         assertThat(queued(photoOnly)).containsExactly("recipe-photos");
 
-        // the author's own delete and an admin's Remove delete the row the same way: its files are queued too
-        UUID owner = newUser();
+        // nothing uses them any more, so the job deletes them
+        Map<Long, String> labels = jdbc.queryForList(
+                        "SELECT id, path FROM storage_cleanup WHERE path IN (?, ?, ?, ?, ?)",
+                        clip, poster, photo0, photo1, photoOnly).stream()
+                .collect(Collectors.toMap(r -> ((Number) r.get("id")).longValue(), r -> (String) r.get("path")));
+        assertThat(inUse(labels).values()).hasSize(5).containsOnly(false);
+    }
+
+    /** The author's own delete and an admin's Remove delete the recipe row: its files are queued. Live-safe. */
+    @Test
+    void deletedRecipeQueuesItsFiles() {
+        requireV23();
+        UUID owner = existingUser();
         String ownClip = path(owner, "mp4");
         String ownPoster = path(owner, "jpg");
         String ownPhoto = path(owner, "jpg");
@@ -220,16 +251,15 @@ class RecipeAccountDeletionDbTest {
         assertThat(queued(ownPhoto)).containsExactly("recipe-photos");
 
         // nothing uses them any more, so the job deletes them
-        Map<Long, String> labels = jdbc.queryForList(
-                        "SELECT id, path FROM storage_cleanup WHERE path IN (?, ?, ?, ?, ?)",
-                        clip, poster, photo0, photo1, ownPhoto).stream()
+        Map<Long, String> labels = jdbc.queryForList("SELECT id, path FROM storage_cleanup WHERE path IN (?, ?, ?)",
+                        ownClip, ownPoster, ownPhoto).stream()
                 .collect(Collectors.toMap(r -> ((Number) r.get("id")).longValue(), r -> (String) r.get("path")));
-        assertThat(inUse(labels).values()).hasSize(5).containsOnly(false);
+        assertThat(inUse(labels).values()).hasSize(3).containsOnly(false);
     }
 
     @Test
     void recipePhotoKeptWhenStillUsed() {
-        UUID owner = newUser();
+        UUID owner = existingUser();
         String used = path(owner, "jpg");
         addPhoto(newRecipe(owner), used, 0);
         String clip = path(owner, "mp4");
@@ -260,7 +290,7 @@ class RecipeAccountDeletionDbTest {
     @Test
     void editingARecipe_queuesItsPhotos_andOnlyTheRemovedOneIsFree() {
         requireV23();
-        UUID owner = newUser();
+        UUID owner = existingUser();
         UUID recipe = newRecipe(owner);
         String kept0 = path(owner, "jpg");
         String removed = path(owner, "jpg");
@@ -286,6 +316,7 @@ class RecipeAccountDeletionDbTest {
 
     @Test
     void datasetRecipeUntouched() {
+        LocalDatabase.assumeLocal(jdbc);
         requireV23();
         UUID dataset = UUID.randomUUID();
         // spoonacular_id is unique: a negative id no import ever uses
@@ -311,10 +342,11 @@ class RecipeAccountDeletionDbTest {
      * Supabase Auth deletes as supabase_auth_admin, which has no rights on recipes or the queue. A throwaway role in
      * the same position (rights on users only, plus BYPASSRLS so its delete sees the row) deletes the account: the
      * deletion must succeed, the recipe go, and its files be queued. The role exists only inside the rolled-back
-     * test transaction.
+     * test transaction. LOCAL ONLY: role DDL and SET ROLE never run on the shared database.
      */
     @Test
     void aDeletingRoleWithNoRightsOnRecipesOrTheQueue_stillDeletesTheAccountAndItsRecipes_andQueuesTheFiles() {
+        LocalDatabase.assumeLocal(jdbc);
         requireV23();
         UUID author = newUser();
         String clip = path(author, "mp4");
@@ -346,6 +378,7 @@ class RecipeAccountDeletionDbTest {
         assertThat(queued(photo)).containsExactly("recipe-photos");
     }
 
+    /** Read-only catalog checks: live-safe. */
     @Test
     void theForeignKeyCascades_andTheQueueFunctionsRunAsTheirOwner_andAnonAndAuthenticatedCannotExecuteThem() {
         requireV23();
