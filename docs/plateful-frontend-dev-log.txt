@@ -6467,3 +6467,32 @@ Manual test steps (PART 30)
   3. Delete the account in Supabase.
   4. After about 5 minutes, check that the recipe is gone from the site and its
      files are gone from recipe-photos and recipe-videos.
+
+################################################################################
+################################################################################
+ PART 31 — FREE DEPLOYMENT (RENDER, VERCEL)
+ Branch: feature/free-deployment
+################################################################################
+################################################################################
+
+What changed
+------------
+  - The app can now be hosted for free: the backend on Render (Docker, free
+    plan), the frontend on Vercel, with Supabase unchanged.
+  - Backend: a health check at /api/health, the PORT variable honoured, a
+    Dockerfile, a heap cap of 55% so it stays under 512 MB, and render.yaml
+    (the Render Blueprint, service plateful-api, Frankfurt).
+  - Frontend: a "Waking up the server" screen while the free backend starts
+    (after 3 minutes it shows "The server is not answering" with Try again),
+    and vercel.json, which rewrites every route to index.html.
+  - Mail is not set on the live backend (Render's free plan blocks SMTP), so
+    review and removal emails are only written to the server log. In-app
+    notifications still work.
+  - Full click-by-click guide: docs/deployment.md.
+
+Manual test steps (PART 31)
+---------------------------
+  1. Follow docs/deployment.md sections 1 to 5.
+  2. Open the Vercel site after 15 idle minutes: the waking-up screen shows,
+     then the site loads.
+  3. Sign up a test account and check the email link opens the live site.
