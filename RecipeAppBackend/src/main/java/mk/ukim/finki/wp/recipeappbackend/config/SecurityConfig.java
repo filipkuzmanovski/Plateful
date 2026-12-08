@@ -65,7 +65,8 @@ public class SecurityConfig {
                                 "/api/posts/*/comments",
                                 "/api/comments/*/reactions",
                                 "/api/food/allergens",
-                                "/api/ingredients/suggest").permitAll()
+                                "/api/ingredients/suggest",
+                                "/api/health").permitAll()
 
                         // Deny-by-default: every mutation and unknown route.
                         .anyRequest().authenticated()
