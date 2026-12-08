@@ -50,7 +50,7 @@ Keep all keys private. Never paste them into chat, a commit or a screenshot.
 6. Click the button to create or apply the Blueprint.
 7. Wait for the first deploy. It builds the Docker image (several minutes) and then starts the app. The free plan has a very small slice of CPU, so the start can take a few minutes too. Watch the Logs tab on the service. It is done when the service shows as Live.
 8. Copy the service address from the top of the service page. It looks like `https://plateful-api.onrender.com`. If Render added letters to the name, use whatever it shows. This is your Render URL.
-9. Open `<your Render URL>/api/health` in a browser tab. For example `https://plateful-api.onrender.com/api/health`. If it answers with a healthy status, the backend is working. If you see an error page, wait a minute and try again, then check the Logs tab.
+9. Open `<your Render URL>/api/health` in a browser tab. For example `https://plateful-api.onrender.com/api/health`. You should see exactly `{"status":"ok"}`. If you see anything else (an error page, or a page that keeps loading and never finishes), the backend is not up yet: wait a minute and try again, then check the Render Logs tab.
 
 ## 3. Frontend on Vercel
 
@@ -71,7 +71,7 @@ Keep all keys private. Never paste them into chat, a commit or a screenshot.
 
    Do not add the service-role key here.
 6. Click Deploy and wait for it to finish.
-7. Copy the site address Vercel shows, for example `https://plateful-xyz.vercel.app`. This is your Vercel URL. Use the exact address from the browser bar, starting with `https://` and with no slash at the end.
+7. Copy the project's production address: the short `https://<project>.vercel.app` address shown under the project's Domains, or behind the Visit button. Do not copy a per-deployment address (one with a long random hash in it). Use just the origin: starting with `https://`, no path, no slash at the end. For example `https://plateful-xyz.vercel.app`. This is your Vercel URL, and you use this same value everywhere it is needed: `APP_CORS_ALLOWED_ORIGINS` and `FRONTEND_URL` (section 4), and Supabase Site URL and Redirect URLs (section 5).
 
 Note: `VITE_` values are baked in when the site is built. If you ever change one, you must redeploy the frontend for it to take effect (Vercel, Deployments, the three dots on the latest one, Redeploy).
 
