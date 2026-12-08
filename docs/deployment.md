@@ -96,20 +96,32 @@ Supabase sends confirmation and password links. They must lead to the live site.
 5. Keep the existing `http://localhost:5173/**` entry in the list, so local development still works.
 6. Save.
 
+Once Site URL is the Vercel address, confirmation links from sign-ups you make while developing locally will open the live site. That is expected.
+
+### Make sure sign-up emails can be sent
+
+Supabase's built-in email sender only delivers to members of your Supabase project's team, and only about 2 emails an hour, unless custom SMTP is set up. "Confirm email" is on for this project, so a friend signing up may get an "Email address not authorized" error, or never receive the confirmation email. Fix this now:
+
+7. In the Supabase dashboard, go to Authentication, then Emails, then SMTP Settings (the exact labels change from time to time; look for the SMTP settings of the Auth emails). Check whether custom SMTP is switched on.
+8. If it is not, choose one of these:
+   - **(a) Recommended: turn on custom SMTP with your existing Gmail app password.** Host `smtp.gmail.com`, port `587`, username = your Gmail address, password = your Gmail app password (the same one as `MAIL_PASSWORD` in your IntelliJ run configuration), sender email = your Gmail address. This works on the live site because Supabase sends these emails from its own servers, so Render's SMTP block (section 7) does not apply.
+   - **(b)** Turn off "Confirm email" in the email provider settings (Authentication, then Sign In / Providers, then Email). Sign-ups then work without a confirmation mail, but anyone can register with an address they do not own.
+
 ## 6. Check it works
 
 1. Open your Vercel URL.
 2. The first visit may show "Waking up the server" while Render starts the backend. Wait; it clears by itself. If it shows "The server is not answering" after about 3 minutes, click Try again, and check section 2 step 9 and the Render logs.
-3. Sign up with a test account (use an email address you can open).
+3. Sign up with a test account using an email address that is NOT a member of your Supabase team (a friend's, or a second personal address of yours). Team members' addresses work even without custom SMTP, so they would hide a problem from section 5.
 4. Open the confirmation email and click its link. It must open the live Vercel site, not `localhost`. If it opens `localhost`, recheck the Site URL in section 5.
 5. Sign in, open a recipe, and try one more thing that talks to the backend (for example the AI features).
 
-If the site loads but every request fails, the usual cause is `APP_CORS_ALLOWED_ORIGINS` not matching the Vercel URL exactly (section 4).
+If `https://<your Render URL>/api/health` shows `{"status":"ok"}` in its own browser tab but the site stays on "Waking up the server" and then shows "The server is not answering", then either `APP_CORS_ALLOWED_ORIGINS` on Render does not exactly match your Vercel address (section 4), or `VITE_API_BASE_URL` on Vercel is wrong or missing (section 3). The site checks the backend's health from the browser, so either mistake blocks it before anything else loads. Fix the wrong one. If you changed a Vercel variable, redeploy on Vercel; if you changed a Render variable, wait for Render's redeploy.
 
 ## 7. What to expect
 
 - **Slow first visit.** Render's free plan puts the backend to sleep after 15 idle minutes. The next visit takes about a minute to wake it. The site shows a waking-up screen meanwhile. Warn anyone you send the link to.
-- **No emails from the live backend.** Render's free plan blocks outbound email (SMTP), so the mail variables are not set. Review and removal emails are only written to the server log. In-app notifications still work. Supabase's own sign-up and password emails are unaffected.
+- **No emails from the live backend.** Render's free plan blocks outbound email (SMTP), so the mail variables are not set. Review and removal emails are only written to the server log. In-app notifications still work. Sign-up and password emails come from Supabase, not the backend, but they need custom SMTP or they only reach your team (section 5).
 - **Supabase pauses after a week of no activity.** Supabase emails you a warning first. Opening the site, or running the backend locally, counts as activity. If the project does pause, restore it in the Supabase dashboard (a Restore button on the project page).
-- **One shared database.** Your local dev backend and the live backend use the same Supabase database, so recipes and accounts you create locally show up live. Together they use more of Supabase's connection limit (the local backend up to 10 connections, the live one 3, out of 15 on the session pooler). If you also run the test suite while both are up you may see "max clients" or `EMAXCONNSESSION` errors. Stop the local backend and they go away.
+- **One shared database.** Your local dev backend and the live backend use the same Supabase database, so recipes and accounts you create locally show up live. Together they use more of Supabase's connection limit (the local backend up to 10 connections, the live one 3, out of 15 on the session pooler). If you also run the test suite while both are up you may see "max clients" or `EMAXCONNSESSION` errors. Stop the local backend and they go away. Running a new migration from your local backend changes the live database too, so only run migrations you are about to merge, and never edit a migration after it has run: the live backend would then fail its startup check (Flyway checksum).
 - **Updating.** Pushing to `main` redeploys both the backend (Render auto-deploy) and the frontend (Vercel's Git integration).
+- **Vercel previews.** Vercel builds a preview for every pushed branch, but previews have their own addresses that the backend does not allow (CORS), so a preview will end on "The server is not answering". Use the main production address.

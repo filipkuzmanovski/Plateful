@@ -11,6 +11,10 @@ services:
     dockerContext: ./RecipeAppBackend
     healthCheckPath: /api/health
     autoDeploy: true
+    # Only backend changes rebuild the image.
+    buildFilter:
+      paths:
+        - RecipeAppBackend/**
     envVars:
       - key: SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE
         value: "3"

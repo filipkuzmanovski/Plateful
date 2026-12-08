@@ -1,11 +1,11 @@
-# Build stage: tests are skipped because they need the live database.
+# Build stage: tests are skipped (and test sources not compiled) because they need the live database.
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /build
 COPY .mvn .mvn
 COPY mvnw pom.xml ./
 RUN sed -i 's/\r$//' mvnw && chmod +x mvnw && ./mvnw -q dependency:go-offline
 COPY src src
-RUN ./mvnw -q package -DskipTests
+RUN ./mvnw -q package -Dmaven.test.skip=true
 
 # Run stage
 FROM eclipse-temurin:21-jre
