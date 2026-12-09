@@ -218,3 +218,15 @@ test('plain401StillSignsOut', async () => {
     expect(err.code).toBeUndefined();
   }
 });
+
+test('API_BASE_URL strips trailing slashes from VITE_API_BASE_URL', async () => {
+  vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com/');
+  vi.resetModules();
+  try {
+    const mod = await import('@/api/client');
+    expect(mod.API_BASE_URL).toBe('https://api.example.com');
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
+});

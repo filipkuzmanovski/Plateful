@@ -1,6 +1,6 @@
 import { supabase } from '@/auth/supabaseClient';
 
-const BASE = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080';
+export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080').replace(/\/+$/, '');
 
 export class ApiError extends Error {
   status: number;
@@ -51,7 +51,7 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   const token = data.session?.access_token;
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const res = await fetch(`${BASE}${path}`, { ...init, headers });
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });
   if (res.ok) return res;
 
   const problem = await res.json().catch(() => null);
