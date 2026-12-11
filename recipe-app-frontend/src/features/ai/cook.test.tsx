@@ -82,7 +82,6 @@ describe('Cook page', () => {
     expect(body).toEqual({ ingredients: ['eggs', 'tomatoes'], mealType: 'dinner', onlyWhatIHave: true });
     expectNoEmoji();
   });
-
   it('sends mealType null for Any and offers the four meal choices', async () => {
     signedIn();
     let body: unknown = null;

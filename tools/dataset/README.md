@@ -35,10 +35,24 @@ education) and download `dataset.zip`.
 
   If the hash differs, do not use the file.
 
+**If the official download stays broken** (it returned "Internal Server Error" from its own server
+in October 2026), use a Kaggle copy of the same file. Sign in to Kaggle with your own account and
+download one of:
+
+- <https://www.kaggle.com/datasets/saldenisov/recipenlg> (file `full_dataset.csv`)
+- <https://www.kaggle.com/datasets/luigimatteo/recipenlg> (file `full_dataset.csv`)
+- <https://www.kaggle.com/datasets/paultimothymooney/recipenlg> (file `RecipeNLG_dataset.csv`;
+  rename it to `full_dataset.csv`)
+
+The RecipeNLG terms still apply to a Kaggle copy. The MD5 above is for the official zip, so it will
+not match. Check the copy at step 5 instead: `prepare.py` stops if the columns are wrong, and its
+"Rows read" line should be about **2,231,142** with very few skipped. Kaggle's download is a zip
+(often `archive.zip`) holding the csv directly; step 2 still applies.
+
 ### 2. Unzip it
 
-The zip holds a `dataset/` folder with `full_dataset.csv` inside it. Move the csv out of that folder so
-it ends up directly at:
+The official zip holds a `dataset/` folder with `full_dataset.csv` inside it (a Kaggle zip usually
+holds the csv directly). Move the csv out of any folder so it ends up directly at:
 
 ```
 tools/dataset/data/full_dataset.csv
