@@ -10,7 +10,8 @@ services:
     dockerfilePath: ./RecipeAppBackend/Dockerfile
     dockerContext: ./RecipeAppBackend
     healthCheckPath: /api/health
-    autoDeploy: true
+    # Deploy only after every GitHub check on the commit passes (see .github/workflows/ci.yml).
+    autoDeployTrigger: checksPass
     # Only backend changes rebuild the image.
     buildFilter:
       paths:

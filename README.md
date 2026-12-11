@@ -1,5 +1,7 @@
 # 🍲 Plateful — Food Recipe & Community Platform
 
+[![CI](https://github.com/filipkuzmanovski/Plateful/actions/workflows/ci.yml/badge.svg)](https://github.com/filipkuzmanovski/Plateful/actions/workflows/ci.yml)
+
 Plateful is a full-stack web application designed for food enthusiasts to discover, create, and share recipes. It integrates external recipe datasets with a community platform where users can post custom recipes, save favorites, and engage through interactive comments—all backed by enterprise-grade security and automated schema migrations.
 
 ---
